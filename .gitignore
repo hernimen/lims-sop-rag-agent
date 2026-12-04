@@ -7,6 +7,7 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 .python-version
 
 # Testing / coverage
@@ -39,3 +40,7 @@ data/*.db-*
 build/
 dist/
 *.egg-info/
+
+# Scratch benchmark runs (eval_report.json is kept as evidence)
+eval_validator.json
+eval_k8.json

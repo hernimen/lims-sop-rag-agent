@@ -138,3 +138,33 @@ class TestResponseValidator:
             strict_mode=True,
         )
         assert result["is_valid"]
+
+    def test_function_words_and_inflections_do_not_block_grounded_answers(self):
+        # Found by the benchmark: "should", "be", "switched" blocked a correct answer.
+        result = ResponseValidator.validate_response(
+            response="The UV light should be switched on for 45-60 minutes.",
+            query="How long should the UV light of the laminar air flow be switched on?",
+            tool_outputs=["Laminar air flow: switch on the UV light for at least 45-60 minutes."],
+            strict_mode=True,
+        )
+
+        assert result["is_valid"], result["violations"]
+
+    def test_list_numbering_is_not_treated_as_a_claimed_value(self):
+        # Found by the benchmark: "1." / "2." in a list counted as invented numbers.
+        is_valid, hallucinated = ResponseValidator.verify_numbers_grounded(
+            "1. Evacuate the area.\n2. Activate the fire alarm.\n3. Call ext. 36111.",
+            ["Evacuate the immediate area. Activate the Fire Alarm. Call ERC at Ext. 36111."],
+        )
+
+        assert is_valid, hallucinated
+
+    def test_plural_query_terms_match_singular_evidence(self):
+        # Found by the benchmark: "eyes" in the question vs "eye" in the SOP.
+        is_grounded, missing = ResponseValidator.verify_query_grounded(
+            "Flush the eyes for 15 minutes at the eyewash station.",
+            "How long should eyes be flushed at the eyewash station?",
+            ["Flush the eye with water from the emergency eyewash station for 15 minutes."],
+        )
+
+        assert is_grounded, missing

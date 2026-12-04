@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     chunk_size: int = 500
     chunk_overlap: int = 50
 
-    retriever_k: int = 2
+    retriever_k: int = 8  # benchmark: k=4 -> 59% accuracy, k=8 -> 65% (retrieval hit 100%)
     retriever_score_threshold: float = 0.0
     bm25_weight: float = 0.5
     vector_weight: float = 0.5

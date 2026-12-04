@@ -9,7 +9,7 @@ from api.schemas import ChatRequest, ChatResponse, Citation
 router = APIRouter(prefix="/api/v1", tags=["chat"])
 
 
-def _extract_citations(messages: list[Any]) -> list[Citation]:
+def extract_citations(messages: list[Any]) -> list[Citation]:
     citations: list[Citation] = []
     seen: set[tuple[str, str, str, tuple[int, ...], str]] = set()
 
@@ -46,7 +46,7 @@ async def chat_completion(
     result = await agent_invoke(inputs, config)
     messages = result["messages"]
     validation = result.get("_validation", {})
-    citations = _extract_citations(messages) if validation.get("is_valid") is not False else []
+    citations = extract_citations(messages) if validation.get("is_valid") is not False else []
     return ChatResponse(
         response=messages[-1].content,
         thread_id=payload.thread_id,

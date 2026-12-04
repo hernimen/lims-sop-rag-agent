@@ -4,29 +4,11 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.retrievers import BaseRetriever
 from pydantic import Field
 
-from eval.benchmark import (
-    EvaluationCase,
-    _build_ragas_rows,
-    check_benchmark_thresholds,
-    evaluate_case,
-    run_benchmark_suite,
-)
-from eval.dataset import build_default_benchmark_cases
 from rag.ingest import chunk_batches
 from rag.loader import enrich_document_metadata, split_document_into_sections
 from rag.query_rewriter import build_query_retriever
 from rag.retriever import summarize_retrieval_results
 from tools.sops import make_get_sop_rules
-
-
-def test_build_default_benchmark_cases_returns_realistic_sop_questions():
-    cases = build_default_benchmark_cases()
-
-    assert len(cases) >= 5
-    assert any("ph" in case.question.lower() for case in cases)
-    assert any("ppe" in case.question.lower() for case in cases)
-    assert any("temperature" in case.question.lower() for case in cases)
-    assert all(case.context for case in cases)
 
 
 def test_query_retriever_uses_multi_query_and_keeps_original(monkeypatch):
@@ -50,39 +32,6 @@ def test_query_retriever_uses_multi_query_and_keeps_original(monkeypatch):
     assert [doc.page_content for doc in results].count("shared evidence") == 1
 
 
-def test_evaluate_case_marks_grounded_answer_as_pass():
-    case = EvaluationCase(
-        question="What is the pH range for injectables?",
-        expected_answer="The pH range for injectables is between 6.8 and 7.4.",
-        expected_sources=["SOP-02", "SOP-09"],
-        retrieved_sources=["SOP-02", "SOP-09"],
-        answer="The pH range for injectables is between 6.8 and 7.4.",
-    )
-
-    result = evaluate_case(case)
-
-    assert result["passed"] is True
-    assert result["grounded"] is True
-    assert result["retrieval_hit"] is True
-    assert result["source_coverage"] == 1.0
-
-
-def test_evaluate_case_flags_ungrounded_answer():
-    case = EvaluationCase(
-        question="What is the pH range for injectables?",
-        expected_answer="The pH range for injectables is between 6.8 and 7.4.",
-        expected_sources=["SOP-02"],
-        retrieved_sources=["SOP-99"],
-        answer="The pH range for injectables is between 7.0 and 7.8.",
-    )
-
-    result = evaluate_case(case)
-
-    assert result["passed"] is False
-    assert result["grounded"] is False
-    assert result["retrieval_hit"] is False
-
-
 def test_enrich_document_metadata_includes_source_fields(tmp_path):
     source_dir = tmp_path / "sops"
     source_dir.mkdir()
@@ -100,58 +49,6 @@ def test_enrich_document_metadata_includes_source_fields(tmp_path):
     assert enriched.metadata["title"] == "sop general lab 2016 01"
     assert enriched.metadata["page_start"] == 3
     assert enriched.metadata["page_end"] == 3
-
-
-def test_run_benchmark_suite_returns_summary_metrics():
-    cases = build_default_benchmark_cases()
-    report = run_benchmark_suite(cases)
-
-    assert report["total_cases"] == len(cases)
-    assert report["summary"]["pass_rate"] >= 0.0
-    assert report["summary"]["passed"] >= 0
-    assert "grounded_rate" in report["summary"]
-    assert "avg_source_coverage" in report["summary"]
-
-
-def test_build_ragas_rows_uses_retrieved_context_text():
-    cases = [
-        EvaluationCase(
-            question="What is the pH range?",
-            expected_answer="The pH range is 6.8 to 7.4.",
-            retrieved_sources=["SOP-02"],
-            context="The authorized pH range is 6.8 to 7.4.",
-            answer="The pH range is 6.8 to 7.4.",
-        )
-    ]
-
-    rows = _build_ragas_rows(cases)
-
-    assert rows[0]["contexts"] == ["The authorized pH range is 6.8 to 7.4."]
-
-
-def test_check_benchmark_thresholds_raises_when_quality_is_too_low():
-    cases = [
-        EvaluationCase(
-            question="What is the pH range?",
-            expected_answer="The pH range is 6.8 to 7.4.",
-            expected_sources=["SOP-02"],
-            retrieved_sources=["SOP-99"],
-            answer="The pH range is 7.0 to 7.8.",
-        )
-    ]
-
-    try:
-        check_benchmark_thresholds(
-            cases,
-            min_pass_rate=0.9,
-            min_grounded_rate=0.9,
-            min_retrieval_hit_rate=0.9,
-        )
-    except ValueError as exc:
-        assert "pass_rate" in str(exc).lower()
-        return
-
-    raise AssertionError("Expected benchmark threshold check to fail for poor quality")
 
 
 def test_split_document_into_sections_keeps_section_metadata():

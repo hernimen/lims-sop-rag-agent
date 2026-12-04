@@ -11,6 +11,19 @@ _MEASUREMENT_RE = re.compile(
     r"(?P<unit>°?(?:celsius|fahrenheit|kelvin|degrees?|[cfk]))?\b",
     re.IGNORECASE,
 )
+# Ordered-list markers ("1. ", "2) ") are formatting, not claimed values.
+_LIST_MARKER_RE = re.compile(r"(?m)^\s*\d+[.)]\s+")
+_SUFFIXES = ("ing", "ed", "es", "s")
+
+
+def _stem(token: str) -> str:
+    """Light suffix stripping, enough to match inflections of the same word."""
+    for suffix in _SUFFIXES:
+        if len(token) > len(suffix) + 2 and token.endswith(suffix):
+            return token[: -len(suffix)]
+    return token
+
+
 _UNIT_ALIASES = {
     "c": "c",
     "celsius": "c",
@@ -47,6 +60,29 @@ class ResponseValidator:
         "acceptable",
         "required",
         "maximum",
+        "at",
+        "be",
+        "by",
+        "can",
+        "do",
+        "after",
+        "before",
+        "into",
+        "it",
+        "long",
+        "many",
+        "much",
+        "must",
+        "on",
+        "or",
+        "should",
+        "soon",
+        "that",
+        "this",
+        "to",
+        "used",
+        "within",
+        "in",
         "como",
         "cual",
         "de",
@@ -132,7 +168,7 @@ class ResponseValidator:
         if not response:
             return True, []
 
-        response_measurements = cls.extract_measurements(response)
+        response_measurements = cls.extract_measurements(_LIST_MARKER_RE.sub("", response))
         tool_measurements = set()
         for output in tool_outputs:
             tool_measurements.update(cls.extract_measurements(output))
@@ -167,7 +203,7 @@ class ResponseValidator:
             normalized = unicodedata.normalize("NFKD", value.lower())
             normalized = "".join(char for char in normalized if not unicodedata.combining(char))
             return {
-                token
+                _stem(token)
                 for token in re.findall(r"[a-z0-9]{2,}", normalized)
                 if token not in cls.QUERY_STOPWORDS
             }

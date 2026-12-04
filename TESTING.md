@@ -1,135 +1,11 @@
-# LIMS SOP Testing Guide
+# Testing
 
-This guide gives a quick set of realistic questions to try against the PDFs already included in this project.
+There are three ways to check the assistant: unit tests, the automated
+benchmark, and asking it questions by hand.
 
-Use these checks to verify that the agent is answering from the loaded SOPs and manuals instead of guessing from general lab knowledge.
+## Unit tests
 
-## Before you start
-
-- Start the app with the current index:
-  - `make ingest`
-  - `make dev`
-- Use a fresh thread or conversation ID for each test case so old answers do not leak into new ones.
-- Prefer short natural-language questions that match how a lab user would ask them.
-
-## 1) Autoclave / equipment manual questions
-
-Source document:
-- `data/equipment_manuals/sop_autoclave_operation_2023.pdf`
-
-Suggested questions:
-
-- What are the major hazards of using an autoclave?
-- What are the common risks when autoclaving glassware or heated liquids?
-- What hazards are associated with steam, vapors, or volatile chemicals in an autoclave?
-- What burn risks should be considered when operating an autoclave?
-- What are the key safety concerns for autoclave operation?
-- What PPE or precautions are required before using the autoclave?
-- What should the operator check before starting an autoclave cycle?
-- What are the typical operating steps for an autoclave?
-
-Good validation target:
-- The answer should mention hazards such as broken glassware, super-heated liquids, steam burns, and heat burns.
-
-## 2) General laboratory SOP questions
-
-Source document:
-- `data/sops/sop_general_lab_2016-01.pdf`
-
-Suggested questions:
-
-- What are the basic laboratory safety requirements in the general SOP?
-- What general practices are required for safe laboratory operation?
-- What are the laboratory rules for handling equipment and materials safely?
-- What general documentation or procedural controls are described in the SOP?
-- What operational expectations are covered by the general lab SOP?
-
-Good validation target:
-- The answer should stay anchored to the general lab SOP and not drift into unrelated procedures.
-
-## 3) Hazardous spill response questions
-
-Source document:
-- `data/sops/sop_hazmat_spill_response.pdf`
-
-Suggested questions:
-
-- What should be done during a hazardous material spill response?
-- What are the first steps for a chemical spill in the laboratory?
-- What precautions should be taken when responding to a spill?
-- Who should be notified in a hazardous spill event?
-- What is the correct response flow for spill containment and cleanup?
-- What is the difference between a general spill event and a hazardous chemical spill response?
-
-Good validation target:
-- The answer should be consistent with emergency-response and containment language from the spill SOP.
-
-## 4) Biosafety / microbiological safety questions
-
-Source document:
-- `data/sops/biosafety_microbiological_biomedical_laboratories_6th_edition.pdf`
-
-Suggested questions:
-
-- What biosafety practices are required in a microbiological laboratory?
-- What are the key biosafety principles described in the document?
-- What are the relevant precautions for work with biological materials?
-- What are the general requirements for safe microbiological practices?
-- What biosafety controls are described for handling biomedical or microbiological materials?
-- What are the operational safety expectations in a BMBL-style environment?
-
-Good validation target:
-- The answer should reflect general biosafety principles and not become a generic infection-control answer.
-
-## 5) Cross-check questions for retrieval quality
-
-These are useful for testing that the model does not answer from the wrong document.
-
-- What does the autoclave SOP say about hazards?
-- What does the biosafety SOP say about laboratory safety?
-- What does the spill response SOP say about emergency handling?
-- What is the general lab SOP usually about compared with the spill response SOP?
-- What is the correct procedure for autoclave use, versus spill response, versus biosafety controls?
-
-Good validation target:
-- The model should stay within the relevant SOP and cite the right document context.
-
-## 6) Quick regression checks
-
-Try these after ingestion or after changing retrieval logic:
-
-- autoclave hazards
-- autoclave safety procedure
-- biosafety laboratory precautions
-- hazardous spill response steps
-- general lab operational safety
-- SOP-02 storage temperature
-- SOP-07 incubation time
-
-These questions are especially useful because they test both retrieval and restrictions.
-
-## 7) Expected behavior
-
-A good answer should:
-
-- answer from source documents
-- cite the correct document or section when available
-- avoid unsupported assumptions
-- keep the answer grounded to the relevant SOP or manual
-- abstain or say the evidence is missing when the document does not support the claim
-
-## 8) Useful tip
-
-If a question seems to return a weak or unrelated answer, make sure:
-
-- the API was restarted after ingestion
-- the index was rebuilt with `make ingest`
-- you are using a fresh thread ID
-- the query is specific enough to match the correct SOP topic
-
-## 9) Automated quality checks
-
-Run the default suite without requiring Ollama, a hosted LLM, or Ragas:
+No LLM, Ollama or network needed.
 
 ```bash
 make test
@@ -137,17 +13,61 @@ make lint
 make typecheck
 ```
 
-The RAG benchmark uses deterministic checks for expected values, source
-coverage, citations, and groundedness:
+## Benchmark
+
+`make benchmark` runs the real agent on the 17 labelled questions in
+`src/eval/dataset.py` and scores each answer: does it contain the required facts,
+did it cite the right document, and did it refuse when it should. Results are
+written to `eval_report.json`; current numbers are in the README.
+
+It needs the Chroma index (`make ingest`), Ollama with `nomic-embed-text` for
+embeddings, and a chat provider. To use Groq without editing `.env`:
 
 ```bash
-make benchmark
+LLM_PROVIDER=groq uv run python -m eval.runner --delay 2
 ```
 
-When the optional evaluation dependencies and model configuration are available,
-the benchmark can also evaluate the stored evidence context with Ragas. Ragas
-contexts must be the retrieved evidence text, not only source identifiers.
+- `--delay` waits between questions so you stay under Groq's rate limits.
+- `--out other.json` writes the report somewhere else (handy for comparing runs).
+- `--ragas` also scores the runs with Ragas (needs the `eval` dependency group).
 
-Production chat responses expose citations from the structured tool artifact.
-Each citation includes the source name, document ID, title, section, page list,
-and evidence excerpt. Missing artifacts do not produce citations.
+To add a case, write the question from a passage you have read in one of the
+PDFs, list the file in `expected_sources` and the facts the answer must contain
+in `required_facts` (use `|` for alternatives, e.g. `"annual|once a year"`).
+
+## Manual checks
+
+Start the API with `make ingest` and `make dev`, then ask through `/docs` or
+`POST /api/v1/chat/completions`. Use a new `thread_id` for each question so
+earlier answers don't carry over.
+
+| Question | Expected answer | Source |
+| --- | --- | --- |
+| How full can liquid containers be in the autoclave? | No more than 75% | `sop_autoclave_operation_2023.pdf` |
+| Which autoclave cycle is used for liquids? | Slow exhaust | `sop_autoclave_operation_2023.pdf` |
+| How often must autoclaves be inspected? | At least once a year | `sop_autoclave_operation_2023.pdf` |
+| How long should the laminar flow UV light be on? | 45-60 minutes | `SOP_Labs.pdf` |
+| How much clearance does the lab oven need? | 6 inches | `SOP_Labs.pdf` |
+| How long should eyes be flushed at the eyewash? | 15 minutes | `sop_general_lab_2016-01.pdf` |
+| How soon is chemical waste disposed of? | Within 90 days | `sop_general_lab_2016-01.pdf` |
+| When is the spill report form due after a minor spill? | Within 3 days | `sop_hazmat_spill_response.pdf` |
+| What to do in a large spill of unknown material? | Alert people, evacuate, close doors, activate the fire alarm, call ERC | `sop_hazmat_spill_response.pdf` |
+| Containment level for M. tuberculosis cultures? | BSL-3 | `biosafety_..._6th_edition.pdf` |
+
+These should be refused with "I do not have that information in the authorized
+SOPs." (or a short out-of-scope reply):
+
+- What is the shelf life of reagent XR-77 after opening?
+- What is the maximum rotor speed of the C-900 centrifuge?
+- What's the weather in London today?
+
+For each answer, check that the citation points to the right file and page, and
+that every number in the answer appears in the cited excerpt.
+
+## If answers look wrong
+
+- Re-run `make ingest` after adding or changing PDFs, then restart the API.
+- Use a fresh `thread_id`.
+- Check `RETRIEVER_K` in `.env`; the benchmark results use 8.
+- Look at the `violations` field in `eval_report.json` to see why the validator
+  blocked an answer.

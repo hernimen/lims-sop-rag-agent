@@ -1,162 +1,180 @@
+"""End-to-end RAG benchmark: scores real agent runs against labelled cases.
+
+Scoring is deterministic and model-free, so it can be unit-tested. The agent
+runs themselves are produced by ``eval.runner``.
+"""
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import re
+import statistics
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
+# Refusals vary in wording, so match the intent rather than one exact sentence.
+ABSTENTION_PATTERN = re.compile(
+    r"(do not|don't) have (that|this) information"
+    r"|\bcan only (help|handle|assist|answer)"
+    r"|\bonly (handle|help with|assist with|answer)"
+    r"|outside (of )?(my|the) scope"
+)
 
-@dataclass
-class EvaluationCase:
+
+@dataclass(frozen=True)
+class BenchmarkCase:
+    """A labelled question.
+
+    ``required_facts`` are phrases the answer must contain; ``|`` separates
+    accepted alternatives (e.g. ``"annual|once a year"``).
+    """
+
+    id: str
     question: str
-    expected_answer: str
-    expected_sources: list[str] = field(default_factory=list)
-    retrieved_sources: list[str] = field(default_factory=list)
-    answer: str = ""
-    context: str = ""
+    expected_sources: tuple[str, ...] = ()
+    required_facts: tuple[str, ...] = ()
+    should_abstain: bool = False
 
 
-def _normalize(value: str) -> str:
-    return " ".join(value.lower().split())
+@dataclass(frozen=True)
+class AgentRun:
+    """What the agent actually did for one case."""
+
+    answer: str
+    cited_sources: tuple[str, ...] = ()
+    contexts: tuple[str, ...] = ()
+    grounded: bool | None = None
+    violations: tuple[str, ...] = ()
+    latency_s: float = 0.0
+    error: str | None = None
 
 
-def _source_coverage(expected: list[str], retrieved: list[str]) -> float:
-    if not expected:
-        return 1.0
-    expected_set = {s.lower() for s in expected}
-    retrieved_set = {s.lower() for s in retrieved}
-    hits = len(expected_set & retrieved_set)
-    return hits / len(expected_set)
+_DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2013": "-", "\u2014": "-"})
+_QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'"})
 
 
-def evaluate_case(case: EvaluationCase) -> dict[str, Any]:
-    normalized_answer = _normalize(case.answer)
-    normalized_expected = _normalize(case.expected_answer)
+def _normalize(text: str) -> str:
+    text = text.lower().translate(_DASHES).translate(_QUOTES)
+    return re.sub(r"\s+", " ", text)
 
-    answer_matches = normalized_answer == normalized_expected
-    retrieval_hit = (
-        bool(case.retrieved_sources)
-        and _source_coverage(
-            case.expected_sources,
-            case.retrieved_sources,
-        )
-        >= 0.5
-    )
-    source_coverage = _source_coverage(case.expected_sources, case.retrieved_sources)
 
-    grounded = answer_matches and retrieval_hit
-    passed = grounded and source_coverage >= 0.5
+def is_abstention(answer: str) -> bool:
+    return ABSTENTION_PATTERN.search(_normalize(answer)) is not None
 
-    return {
+
+def _comparable(text: str) -> str:
+    """Hyphens and spaces are interchangeable ("slow-exhaust" == "slow exhaust")."""
+    return re.sub(r"[\s-]+", " ", _normalize(text))
+
+
+def fact_found(fact: str, answer: str) -> bool:
+    comparable = _comparable(answer)
+    return any(_comparable(option) in comparable for option in fact.split("|"))
+
+
+def score_case(case: BenchmarkCase, run: AgentRun) -> dict[str, Any]:
+    abstained = is_abstention(run.answer)
+    base = {
+        "id": case.id,
         "question": case.question,
-        "passed": passed,
-        "grounded": grounded,
-        "retrieval_hit": retrieval_hit,
-        "source_coverage": source_coverage,
-        "answer_matches_expected": answer_matches,
-        "expected_sources": case.expected_sources,
-        "retrieved_sources": case.retrieved_sources,
+        "answer": run.answer,
+        "should_abstain": case.should_abstain,
+        "abstained": abstained,
+        "cited_sources": list(run.cited_sources),
+        "grounded": run.grounded,
+        "violations": list(run.violations),
+        "latency_s": round(run.latency_s, 2),
+        "error": run.error,
     }
+    if run.error:
+        return {**base, "correct": False, "retrieval_hit": None, "fact_recall": None}
+    if case.should_abstain:
+        return {**base, "correct": abstained, "retrieval_hit": None, "fact_recall": None}
 
-
-def run_benchmark_suite(cases: list[EvaluationCase]) -> dict[str, Any]:
-    """Aggregate case-level results into a single benchmark report."""
-    results = [evaluate_case(case) for case in cases]
-
-    total_cases = len(results)
-    passed = sum(1 for result in results if result["passed"])
-    grounded = sum(1 for result in results if result["grounded"])
-    retrieval_hit = sum(1 for result in results if result["retrieval_hit"])
-    source_coverage_values = [result["source_coverage"] for result in results]
-
-    summary = {
-        "total_cases": total_cases,
-        "passed": passed,
-        "pass_rate": (passed / total_cases) if total_cases else 0.0,
-        "grounded": grounded,
-        "grounded_rate": (grounded / total_cases) if total_cases else 0.0,
-        "retrieval_hit_count": retrieval_hit,
-        "retrieval_hit_rate": (retrieval_hit / total_cases) if total_cases else 0.0,
-        "avg_source_coverage": (sum(source_coverage_values) / total_cases if total_cases else 0.0),
-    }
-
+    found = [fact for fact in case.required_facts if fact_found(fact, run.answer)]
+    fact_recall = len(found) / len(case.required_facts) if case.required_facts else 1.0
     return {
-        "total_cases": total_cases,
-        "summary": summary,
-        "results": results,
+        **base,
+        "correct": not abstained and fact_recall == 1.0,
+        "retrieval_hit": any(src in run.cited_sources for src in case.expected_sources),
+        "fact_recall": fact_recall,
+        "missing_facts": [f for f in case.required_facts if f not in found],
     }
 
 
-def check_benchmark_thresholds(
-    cases: list[EvaluationCase],
+def _rate(values: Sequence[bool]) -> float:
+    return sum(values) / len(values) if values else 0.0
+
+
+def summarise(scored: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    ok = [s for s in scored if not s["error"]]
+    answerable = [s for s in ok if not s["should_abstain"]]
+    unanswerable = [s for s in ok if s["should_abstain"]]
+    latencies = [s["latency_s"] for s in ok]
+    return {
+        "cases": len(scored),
+        "errors": len(scored) - len(ok),
+        "accuracy": _rate([s["correct"] for s in ok]),
+        "retrieval_hit_rate": _rate([s["retrieval_hit"] for s in answerable]),
+        "mean_fact_recall": statistics.fmean([s["fact_recall"] for s in answerable])
+        if answerable
+        else 0.0,
+        "false_abstention_rate": _rate([s["abstained"] for s in answerable]),
+        "correct_abstention_rate": _rate([s["abstained"] for s in unanswerable]),
+        # Answering a question the documents cannot support is the costly failure.
+        "unsupported_answers": sum(not s["abstained"] for s in unanswerable),
+        "latency_s_p50": statistics.median(latencies) if latencies else 0.0,
+    }
+
+
+def check_thresholds(
+    summary: dict[str, Any],
     *,
-    min_pass_rate: float = 0.8,
-    min_grounded_rate: float = 0.8,
+    min_accuracy: float = 0.8,
     min_retrieval_hit_rate: float = 0.8,
-) -> dict[str, Any]:
-    """Raise if the benchmark falls below the required RAG-quality thresholds."""
-    report = run_benchmark_suite(cases)
-    summary = report["summary"]
-
-    failures = []
-    if summary["pass_rate"] < min_pass_rate:
-        failures.append(
-            f"pass_rate={summary['pass_rate']:.2f} is below required {min_pass_rate:.2f}"
-        )
-    if summary["grounded_rate"] < min_grounded_rate:
-        failures.append(
-            f"grounded_rate={summary['grounded_rate']:.2f} is below required "
-            f"{min_grounded_rate:.2f}"
-        )
-    if summary["retrieval_hit_rate"] < min_retrieval_hit_rate:
-        failures.append(
-            "retrieval_hit_rate="
-            f"{summary['retrieval_hit_rate']:.2f} is below required {min_retrieval_hit_rate:.2f}"
-        )
-
-    if failures:
-        raise ValueError("Benchmark quality gate failed: " + "; ".join(failures))
-
-    return report
+    min_correct_abstention_rate: float = 1.0,
+) -> list[str]:
+    """Return the list of failed quality gates (empty when all pass)."""
+    gates = {
+        "accuracy": min_accuracy,
+        "retrieval_hit_rate": min_retrieval_hit_rate,
+        "correct_abstention_rate": min_correct_abstention_rate,
+    }
+    return [
+        f"{name}={summary[name]:.2f} is below required {minimum:.2f}"
+        for name, minimum in gates.items()
+        if summary[name] < minimum
+    ]
 
 
-def _build_ragas_rows(cases: list[EvaluationCase]) -> list[dict[str, Any]]:
+def build_ragas_rows(
+    cases: Sequence[BenchmarkCase], runs: Sequence[AgentRun]
+) -> list[dict[str, Any]]:
+    """Rows for optional Ragas scoring (faithfulness, relevancy, ...)."""
     return [
         {
             "question": case.question,
-            "answer": case.answer,
-            "contexts": [case.context] if case.context else [],
-            "ground_truth": case.expected_answer,
+            "answer": run.answer,
+            "contexts": list(run.contexts),
+            "ground_truth": "; ".join(f.split("|")[0] for f in case.required_facts),
         }
-        for case in cases
+        for case, run in zip(cases, runs, strict=True)
+        if not case.should_abstain and not run.error
     ]
 
 
-def run_ragas_benchmark(cases: list[EvaluationCase]) -> list[dict[str, Any]]:
-    """Use the standard RAG evaluation stack when available.
+def run_ragas(cases: Sequence[BenchmarkCase], runs: Sequence[AgentRun]) -> dict[str, Any]:
+    """Score real runs with Ragas when the optional ``eval`` group is installed."""
+    import importlib
 
-    This keeps the project simple: if ragas/datasets are installed we use them,
-    otherwise we fall back to the local evaluator defined above.
-    """
     try:
-        import importlib
-
-        dataset_module = importlib.import_module("datasets")
-        ragas_module = importlib.import_module("ragas")
+        dataset_cls = importlib.import_module("datasets").Dataset
+        ragas_evaluate = importlib.import_module("ragas").evaluate
         ragas_metrics = importlib.import_module("ragas.metrics")
-
-        Dataset = dataset_module.Dataset
-        ragas_evaluate = ragas_module.evaluate
     except ImportError:
-        return [evaluate_case(case) for case in cases]
+        return {"skipped": "install the 'eval' dependency group to enable Ragas"}
 
-    metric_names = (
-        "faithfulness",
-        "answer_relevancy",
-        "context_precision",
-        "context_recall",
-    )
-    metrics = [
-        getattr(ragas_metrics, name) for name in metric_names if hasattr(ragas_metrics, name)
-    ]
-    dataset = Dataset.from_list(_build_ragas_rows(cases))
-    result = ragas_evaluate(dataset, metrics=metrics)
-    return result.to_dict() if hasattr(result, "to_dict") else result
+    names = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+    metrics = [getattr(ragas_metrics, n) for n in names if hasattr(ragas_metrics, n)]
+    result = ragas_evaluate(dataset_cls.from_list(build_ragas_rows(cases, runs)), metrics=metrics)
+    return result.to_dict() if hasattr(result, "to_dict") else dict(result)

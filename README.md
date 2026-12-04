@@ -1,24 +1,27 @@
 # Agentic LIMS SOP Assistant
 
-An agentic RAG assistant for laboratory SOPs, equipment manuals, and sample
-data. It answers operational questions using approved documents and explicit
-tools instead of relying on model memory.
+An assistant that answers questions about laboratory SOPs and equipment manuals.
+It uses a LangGraph agent with hybrid retrieval, cites the document, page and
+section behind every answer, and says it doesn't know when the documents don't
+cover the question.
 
-The project focuses on AI engineering: retrieval quality, agent orchestration,
-grounding, provenance, validation, and evaluation. Deployment hardening is a
-separate production layer.
+I built it to work on the parts of RAG that are hard in practice: finding the
+right passage, keeping answers grounded in it, and measuring whether any of that
+actually works. Authentication, scaling and other deployment concerns are out of
+scope.
 
 ## What it does
 
-- Retrieves SOP and equipment-manual evidence with hybrid search.
-- Uses a LangGraph agent to decide when to retrieve documents or call a tool.
-- Expands SOP queries with LangChain `MultiQueryRetriever` and optionally reranks
-    retrieved passages.
-- Preserves document, page, and section metadata in structured citation artifacts.
-- Validates answers against tool evidence, including normalized numeric units, and
-    abstains when evidence is missing.
-- Provides a structured sample-data tool for operational lookups.
-- Includes benchmark cases, retrieval summaries, and regression tests.
+- Hybrid search (Chroma vectors + BM25) over SOPs and equipment manuals.
+- A LangGraph agent that decides whether to search the documents or call a tool.
+- Structured citations: source file, document ID, title, section, pages and the
+  supporting excerpt.
+- A grounding check on the final answer: numbers, units and key terms must appear
+  in the retrieved evidence, otherwise the answer is replaced with a refusal.
+- A sample-data tool for questions about sample status.
+- An end-to-end benchmark that runs the real agent and scores its answers.
+- Optional query expansion (`MultiQueryRetriever`) and cross-encoder reranking,
+  both off by default in `.env`.
 
 ## Architecture
 
@@ -33,7 +36,7 @@ flowchart TD
     API --> Agent[LangGraph agent]
     Agent -->|SOP question| SOP[SOP retrieval tool]
     Agent -->|Sample question| Sample[Sample data tool]
-    SOP --> Rewrite[Query rewriting]
+    SOP --> Rewrite[Query rewriting - optional]
     Rewrite --> Hybrid[Hybrid retrieval]
     Hybrid --> Chroma
     Hybrid --> BM25
@@ -42,112 +45,131 @@ flowchart TD
     Evidence --> Agent
     Sample --> Agent
     Agent --> Validate[Grounding validation]
-    Validate --> Answer[Grounded answer or abstention]
+    Validate --> Answer[Grounded answer or refusal]
 ```
-
-### Main modules
 
 | Module | Responsibility |
 | --- | --- |
-| `api/` | FastAPI application and chat routes |
-| `agent/` | LangGraph workflow, prompts, and validators |
-| `rag/` | PDF ingestion, chunking, rewriting, retrieval, reranking |
+| `api/` | FastAPI app and chat routes |
+| `agent/` | LangGraph workflow, prompts and the grounding validator |
+| `rag/` | PDF loading, chunking, query rewriting, retrieval, reranking |
 | `tools/` | SOP evidence and sample-data tools |
-| `middleware/` | Final-answer grounding validation |
-| `llm/` | Provider factory for Groq, Ollama, or Anthropic |
-| `eval/` | Benchmark cases, metrics, and quality thresholds |
-| `data/` | Local SOPs and equipment manuals |
+| `middleware/` | Runs the validator on every final answer |
+| `llm/` | Provider factory for Groq, Ollama or Anthropic |
+| `eval/` | Benchmark cases, scoring and the runner |
+| `data/` | The SOPs and manuals used in the demo |
 
-## RAG flow
+## How a question is answered
 
-1. PDFs are loaded and enriched with source, page, document, and section metadata.
-2. Documents are split into chunks and indexed for vector and keyword retrieval.
-3. The agent receives a user question and selects the appropriate tool.
-4. SOP queries are expanded by `MultiQueryRetriever` and searched with Chroma plus BM25.
-5. Retrieved evidence is returned to the agent with provenance metadata.
-6. The answer is checked for grounding, including unsupported numeric values or units.
-7. The assistant answers from evidence or abstains when the evidence is missing.
+1. PDFs are split into chunks and tagged with source, page and section.
+2. The agent gets the question and picks a tool.
+3. For SOP questions, the retriever runs vector and keyword search and returns
+   the top chunks with their metadata.
+4. The agent answers from those chunks.
+5. The validator checks the answer against the evidence. If it isn't supported,
+   the user gets "I do not have that information in the authorized SOPs."
 
-Tool messages must return structured citation artifacts containing `source_name`,
-`document_id`, `title`, `section`, `pages`, and `excerpt`. The API does not parse
-human-readable tool text as a citation fallback.
+Citations come from the tool's structured output, never from parsing the text
+of the answer.
 
-## Representative queries
+## Example questions
 
-### SOP limits
+These come from the documents in `data/`:
 
-> What is the acceptable pH range for the injectable sample?
-
-The agent retrieves the relevant specification and returns the value with its
-source and section when available.
-
-### Safety procedure
-
-> What PPE is required before handling the hazardous reagent?
-
-Retrieval prioritizes safety and PPE sections. The answer is limited to the
-equipment supported by the SOP rather than generic model knowledge.
-
-### Procedure parameters
-
-> At what temperature and for how long should this assay be incubated?
-
-The retriever finds the procedure evidence, and validation checks that reported
-numbers and units are supported by the retrieved passage.
-
-### Structured operational data
-
-> What is the current status of sample S-1042?
-
-The agent uses the sample-data tool instead of searching SOP documents or
-guessing a status.
-
-### Missing evidence
-
-> What is the shelf life of a reagent not mentioned in the available documents?
-
-The assistant abstains and says the approved documentation does not establish
-the answer. In a regulated workflow, this is the expected safe behavior.
+- "How full can containers of liquid be when loading the autoclave?" (75%)
+- "Which autoclave cycle should be used for liquids?" (slow exhaust)
+- "How soon must the spill report form be submitted after a minor spill?"
+  (within 3 days)
+- "Within how many days must routinely generated chemical waste be disposed of?"
+  (90 days)
+- "What is the shelf life of reagent XR-77 after opening?" The reagent isn't in
+  the documents, so the agent refuses instead of guessing.
 
 ## Running locally
 
-Requirements: Python 3.12+, `uv`, and an LLM provider. Ollama is used for local
-embeddings; Groq or Anthropic can be configured for the chat model.
+You need Python 3.12+, `uv`, Ollama for embeddings and an LLM provider. The
+easiest setup is Groq for the chat model (free API key from
+https://console.groq.com/keys).
 
 ```bash
+ollama pull nomic-embed-text
+cp .env.example .env           # set LLM_PROVIDER=groq and GROQ_API_KEY
 make install
 make ingest
 make dev
 ```
 
-The API is then available at:
+The API runs at `http://127.0.0.1:8000` (`/docs`, `GET /health`,
+`POST /api/v1/chat/completions`). Settings such as the provider, model,
+`RETRIEVER_K`, retrieval weights, query rewriting and reranking are read from
+`.env`.
 
-- `http://127.0.0.1:8000/docs`
-- `GET /health`
-- `POST /api/v1/chat/completions`
-
-Configuration is loaded from `.env` through `pydantic-settings`. Important
-settings include `LLM_PROVIDER`, `GROQ_MODEL`, `SOPS_SOURCE_DIRS`, retrieval
-weights, query rewriting, and reranking.
-
-## Validation
+## Testing
 
 ```bash
-make test
-make benchmark
+make test        # unit tests, no LLM or network needed
 make lint
 make typecheck
+make benchmark   # runs the real agent end to end
 ```
 
-The deterministic benchmark checks answer quality, groundedness, source coverage,
-and retrieval hit rate over the included laboratory cases. Each case also carries
-retrieved evidence text for optional Ragas evaluation of faithfulness, answer
-relevance, context precision, and context recall. Ragas remains an optional
-evaluation dependency and is not required for the default test suite.
+### Benchmark
 
-## Operational boundaries
+`make benchmark` runs the whole pipeline (retrieval, agent, LLM and validator)
+on 17 questions written from the documents in `data/`:
 
-The core system includes retrieval, tools, grounding, provenance, validation,
-and evaluation. Deployment concerns such as authentication, access control,
-metrics, alerting, secret management, scaling, and rollback remain deployment
-responsibilities and should be configured for the target environment.
+- 14 questions with a known answer. Each one lists the file it comes from and the
+  facts the answer has to contain. They cover autoclave use, the laminar flow
+  cabinet, the oven, eyewash, chemical waste, spill response and BMBL
+  containment levels.
+- 3 questions the agent should refuse: a reagent and an instrument that aren't in
+  the documents, and an off-topic question.
+
+| Metric | Meaning |
+| --- | --- |
+| Accuracy | Has every required fact, or correctly refuses |
+| Retrieval hit rate | The right document was among the cited sources |
+| Fact recall | Share of required facts found in the answer |
+| Correct refusals | Unanswerable questions that were refused |
+| Unsupported answers | Unanswerable questions that got an answer anyway |
+
+Every answer, citation and validator decision is saved to `eval_report.json`.
+The command fails if accuracy or retrieval hit rate is under 80%, or if any
+unanswerable question gets an answer. With the `eval` dependency group,
+`--ragas` adds Ragas scores for the same runs.
+
+### Results
+
+Groq `openai/gpt-oss-120b`, `nomic-embed-text` embeddings.
+
+| Version | Accuracy | Retrieval hit | Fact recall | Correct refusals | Unsupported answers |
+| --- | --- | --- | --- | --- | --- |
+| Baseline* | 47% | 93% | 39% | 100% | 0 |
+| Validator fixes | 59% | 93% | 50% | 100% | 0 |
+| Validator fixes + `RETRIEVER_K=8` | 65% | 100% | 61% | 100% | 0 |
+
+\*Scored before two fixes to the benchmark's own matching rules, so it is a few
+points low. The `RETRIEVER_K=8` result was the same in two separate runs.
+
+What the first runs showed:
+
+- The validator was rejecting correct answers. It flagged words like "should",
+  "be" and "at" as unsupported, didn't match "switched" with "switch" or "eyes"
+  with "eye", and read list numbers ("1.", "2.") as made-up values. All three are
+  fixed and covered by tests.
+- With 4 chunks per search, the 600-page BMBL manual pushed the shorter SOPs out
+  of the results. With 8, the right document was retrieved for every question.
+
+### Known limitations
+
+- In 4 questions the right document is found but not the paragraph with the
+  answer, so the agent refuses. Section-aware chunking and reranking a larger set
+  of candidates are the next things to try.
+- For a large spill of unknown material, the agent says to evacuate but leaves
+  out activating the fire alarm. The validator checks that what is said is
+  supported, not that nothing important is missing.
+- The validator can still be too strict when a word from the question falls just
+  outside the retrieved chunk.
+- 17 questions is a regression check, not a statistically solid benchmark, and
+  results can shift a little between runs because the LLM isn't fully
+  deterministic.

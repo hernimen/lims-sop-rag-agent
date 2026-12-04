@@ -4,7 +4,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 from api.deps import get_agent_invoke
 from api.main import configure_langsmith
-from api.routes.chat import _extract_citations
+from api.routes.chat import extract_citations
 from api.schemas import Citation
 from core.config import Settings
 
@@ -73,7 +73,7 @@ def test_chat_completions_hides_citations_for_invalid_response(client):
     assert response.json()["citations"] == []
 
 
-def test_extract_citations_preserves_structured_source_metadata():
+def testextract_citations_preserves_structured_source_metadata():
     messages = [
         ToolMessage(
             content="The pH range is between 6.8 and 7.4.",
@@ -91,7 +91,7 @@ def test_extract_citations_preserves_structured_source_metadata():
         )
     ]
 
-    assert _extract_citations(messages) == [
+    assert extract_citations(messages) == [
         Citation(
             source_name="sop_general_lab.pdf",
             document_id="sop-01",
@@ -103,7 +103,7 @@ def test_extract_citations_preserves_structured_source_metadata():
     ]
 
 
-def test_extract_citations_does_not_fallback_when_artifact_is_empty():
+def testextract_citations_does_not_fallback_when_artifact_is_empty():
     messages = [
         ToolMessage(
             content=(
@@ -115,7 +115,7 @@ def test_extract_citations_does_not_fallback_when_artifact_is_empty():
         )
     ]
 
-    assert _extract_citations(messages) == []
+    assert extract_citations(messages) == []
 
 
 def test_health_route_reports_liveness(client):
