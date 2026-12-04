@@ -24,7 +24,6 @@ dependencies = [
     "python-dotenv==1.2.1",
     "rank_bm25",
     "pypdf",
-    "sentence-transformers>=5.7.0",
     "truststore>=0.10.4",
     "httpx>=0.28.1",
 ]
@@ -43,7 +42,7 @@ eval = [
     "ragas>=0.4.3",
 ]
 reranking = [
-    "sentence-transformers>=2.2.0",
+    "sentence-transformers>=5.7.0",
 ]
 anthropic = [
     "langchain-anthropic>=0.3.0",
@@ -76,7 +75,7 @@ disallow_untyped_defs = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["langchain.*", "langchain_community.*", "langchain_chroma.*", "langchain_ollama.*", "langgraph.*", "rank_bm25.*"]
+module = ["langchain.*", "langchain_community.*", "langchain_chroma.*", "langchain_ollama.*", "langgraph.*", "rank_bm25.*", "sentence_transformers.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

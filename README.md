@@ -85,6 +85,14 @@ These come from the documents in `data/`:
 - "What is the shelf life of reagent XR-77 after opening?" The reagent isn't in
   the documents, so the agent refuses instead of guessing.
 
+## Data
+
+`data/` holds publicly available documents used only as a demo corpus: the
+CDC/NIH *Biosafety in Microbiological and Biomedical Laboratories* (6th edition),
+Queen's University's spill response procedure, a college laboratory operations
+manual, a general laboratory SOP and an autoclave SOP. Copyright stays with their
+authors. The sample-data tool returns fictional records (`SMP-1042`, `SMP-2077`).
+
 ## Running locally
 
 You need Python 3.12+, `uv`, Ollama for embeddings and an LLM provider. The

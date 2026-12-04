@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -1620,7 +1620,6 @@ dependencies = [
     { name = "pypdf" },
     { name = "python-dotenv" },
     { name = "rank-bm25" },
-    { name = "sentence-transformers" },
     { name = "truststore" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1665,7 +1664,6 @@ requires-dist = [
     { name = "pypdf" },
     { name = "python-dotenv", specifier = "==1.2.1" },
     { name = "rank-bm25" },
-    { name = "sentence-transformers", specifier = ">=5.7.0" },
     { name = "truststore", specifier = ">=0.10.4" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.52.4" },
 ]
@@ -1685,7 +1683,7 @@ eval = [
     { name = "ragas", specifier = ">=0.4.3" },
 ]
 groq = [{ name = "langchain-groq", specifier = ">=0.2.0" }]
-reranking = [{ name = "sentence-transformers", specifier = ">=2.2.0" }]
+reranking = [{ name = "sentence-transformers", specifier = ">=5.7.0" }]
 
 [[package]]
 name = "markdown-it-py"
