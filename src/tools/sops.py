@@ -8,27 +8,7 @@ from langchain_core.tools import BaseTool, tool
 logger = logging.getLogger(__name__)
 
 MAX_EVIDENCE_DOCUMENTS = 8
-_QUERY_TERM = re.compile(r"[a-z0-9]{3,}")
-_QUERY_CONTEXT_TERMS = {"operation", "procedure", "safety", "parameters", "parameter"}
-_QUERY_STOP_WORDS = {
-    "are",
-    "does",
-    "for",
-    "how",
-    "is",
-    "the",
-    "what",
-    "when",
-    "where",
-    "which",
-    "with",
-}
 _SOP_IDENTIFIER = re.compile(r"\bsop[- _]?(\d+)\b", re.IGNORECASE)
-
-
-def _normalize_text(value: str) -> str:
-    """Lowercase and collapse whitespace so comparisons are deterministic."""
-    return " ".join(value.lower().split())
 
 
 def _extract_sop_identifier(query: str) -> str | None:
@@ -39,15 +19,6 @@ def _extract_sop_identifier(query: str) -> str | None:
     return f"sop-{int(match.group(1))}"
 
 
-def _extract_subject_term(query: str) -> str | None:
-    """Find the main subject in a query while ignoring generic context words."""
-    terms = _QUERY_TERM.findall(_normalize_text(query))
-    for term in terms:
-        if term not in _QUERY_CONTEXT_TERMS | _QUERY_STOP_WORDS:
-            return term
-    return None
-
-
 def _document_matches_identifier(doc: Document, identifier: str) -> bool:
     """Check whether the document text or ID clearly references the requested SOP."""
     metadata = doc.metadata or {}
@@ -56,13 +27,6 @@ def _document_matches_identifier(doc: Document, identifier: str) -> bool:
     return any(
         int(match.group(1)) == requested_number for match in _SOP_IDENTIFIER.finditer(haystack)
     )
-
-
-def _document_matches_subject(doc: Document, subject_term: str) -> bool:
-    """Check whether the document section is about the queried subject."""
-    metadata = doc.metadata or {}
-    haystack = f"{doc.page_content} {metadata.get('section_title', '')}"
-    return subject_term in set(_QUERY_TERM.findall(_normalize_text(haystack)))
 
 
 def _deduplicate_documents(docs: list[Document]) -> list[Document]:
@@ -102,19 +66,13 @@ def make_get_sop_rules(retriever: BaseRetriever) -> BaseTool:
         if not docs:
             return "No SOP rules found for the given query.", []
 
+        # Ranking is left to the retriever (and reranker); only an explicit SOP
+        # code narrows the results.
         identifier = _extract_sop_identifier(query)
         if identifier:
             matching_docs = [doc for doc in docs if _document_matches_identifier(doc, identifier)]
             if matching_docs:
                 docs = matching_docs
-        else:
-            subject_term = _extract_subject_term(query)
-            if subject_term:
-                matching_docs = [
-                    doc for doc in docs if _document_matches_subject(doc, subject_term)
-                ]
-                if matching_docs:
-                    docs = matching_docs
 
         unique_docs = _deduplicate_documents(docs)
 

@@ -26,29 +26,130 @@ def _infer_source_category(source_dir: Path, source_file: Path) -> str:
     return "other"
 
 
-def split_document_into_sections(doc: Document) -> list[Document]:
-    text = doc.page_content.strip()
-    if not text:
-        return [doc]
+# Bullets and list numbers start a new block: "•", "-", "1.", "2)", "a)".
+_MARKER = r"(?:[\u2022\u25cf\u25aa\u25e6*-]|\(?\d{1,2}[.)]|\(?[a-z][.)])"
+_LIST_START = re.compile(rf"^{_MARKER}(?:\s|$)")
+_MARKER_ONLY = re.compile(rf"^{_MARKER}$")
+# "4. Title" or "4.2 Title"; a bare "89 Text" is a footnote or page number.
+_NUMBERED_HEADING = re.compile(r"^\d{1,2}(?:\.\d+)+\.?\s+[A-Z][^.!?]*$|^\d{1,2}\.\s+[A-Z][^.!?]*$")
+# A wrapped sentence, not a heading, ends in "... caused by" / "... of the".
+_TRAILING_FUNCTION_WORDS = {
+    "a",
+    "an",
+    "and",
+    "by",
+    "for",
+    "in",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+}
+_TOC_LINE = re.compile(r"\.{4,}\s*\d+\s*$")
+# A numeric range broken over lines by the PDF ("5\n-\n10" -> "5-10").
+_SPLIT_RANGE = re.compile(r"(\d)[ \t]*((?:\n[ \t]*)*)([-\u2013])[ \t]*((?:\n[ \t]*)*)(\d)")
+_MIDWORD_BREAK = re.compile(r"(?<=[a-z])\n(?=[a-z])")
+_SOFT_BREAK = re.compile(r"[a-z] \n[a-z]")
 
-    blocks = [block.strip() for block in re.split(r"\n\s*\n+", text) if block.strip()]
-    if len(blocks) <= 1:
-        return [doc]
 
-    sections: list[Document] = []
-    for idx, block in enumerate(blocks):
-        section_title = block.splitlines()[0].strip() if block else "section"
-        section_text = block.strip()
-        metadata = dict(doc.metadata or {})
-        metadata.update(
-            {
-                "section_index": idx,
-                "section_title": section_title,
-                "section_text": section_text,
-            }
-        )
-        sections.append(Document(page_content=section_text, metadata=metadata))
+def has_midword_breaks(pages: list[str]) -> bool:
+    """True when a file breaks lines inside words ("c\noarse"), not between them.
 
+    Some PDFs wrap with "word \nword" and rarely use a bare newline between two
+    letters; others put bare newlines mid-word. Decide per file, so joining
+    never glues two real words together in the first kind.
+    """
+    text = "\n".join(pages)
+    midword = len(_MIDWORD_BREAK.findall(text))
+    return midword >= 20 and midword * 4 >= len(_SOFT_BREAK.findall(text))
+
+
+def _line_key(line: str) -> str:
+    return re.sub(r"[\d\s]+", " ", line).strip().lower()
+
+
+def find_repeated_lines(pages: list[str], min_share: float = 0.3) -> set[str]:
+    """Running headers and footers: lines (ignoring page numbers) on many pages."""
+    if len(pages) < 5:
+        return set()
+    counts: dict[str, int] = {}
+    for page in pages:
+        for key in {_line_key(line) for line in page.splitlines()}:
+            if len(key) >= 4:
+                counts[key] = counts.get(key, 0) + 1
+    return {key for key, count in counts.items() if count >= min_share * len(pages)}
+
+
+def is_heading(line: str) -> bool:
+    """Short ALL-CAPS or numbered lines ("HAEMOCYTOMETER", "4.2 Large Spills")."""
+    if not 3 <= len(line) <= 70 or line[-1] in ".,;:":
+        return False
+    letters = [char for char in line if char.isalpha()]
+    if len(letters) < 3:
+        return False
+    if _NUMBERED_HEADING.match(line):
+        words = line.split()
+        return len(words) <= 6 and words[-1].lower() not in _TRAILING_FUNCTION_WORDS
+    if any(char.isdigit() for char in line):  # document codes, page headers
+        return False
+    return line.upper() == line and len(letters) >= 5  # not table cells like "BSL"
+
+
+def is_toc_page(text: str) -> bool:
+    """Tables of contents match every query term and answer none."""
+    return sum(1 for line in text.splitlines() if _TOC_LINE.search(line)) >= 5
+
+
+def clean_page_text(
+    text: str, join_midword: bool = False, drop_lines: set[str] | None = None
+) -> str:
+    """Undo PDF line wrapping: one line per paragraph, list item or heading."""
+    text = text.replace("\r", "").replace("\xa0", " ")
+    if drop_lines:
+        text = "\n".join(line for line in text.split("\n") if _line_key(line) not in drop_lines)
+    text = _SPLIT_RANGE.sub(
+        lambda m: (
+            m.group(1) + m.group(3) + m.group(5) if "\n" in m.group(2) + m.group(4) else m.group(0)
+        ),
+        text,
+    )
+    if join_midword:
+        text = _MIDWORD_BREAK.sub("", text)
+
+    blocks: list[str] = []
+    for raw_line in text.split("\n"):
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
+            continue
+        if blocks and _MARKER_ONLY.match(blocks[-1]):
+            blocks[-1] += " " + line
+        elif not blocks or _LIST_START.match(line) or is_heading(line) or is_heading(blocks[-1]):
+            blocks.append(line)
+        else:
+            blocks[-1] += " " + line
+    return "\n".join(blocks)
+
+
+def split_into_sections(text: str) -> list[tuple[str | None, str]]:
+    """Group a page's cleaned blocks under the heading above them.
+
+    Headings are not carried over to the next page: in these PDFs a missed
+    heading would label the following pages with the wrong section.
+    """
+    current_section: str | None = None
+    sections: list[tuple[str | None, str]] = []
+    body: list[str] = []
+    for block in text.split("\n"):
+        if is_heading(block):
+            if body:
+                sections.append((current_section, "\n".join(body)))
+            current_section, body = block, []
+        else:
+            body.append(block)
+    if body:
+        sections.append((current_section, "\n".join(body)))
     return sections
 
 
@@ -83,44 +184,57 @@ def enrich_document_metadata(
     return doc
 
 
+def _load_pdf_chunks(
+    source_dir: Path, source_file: Path, splitter: RecursiveCharacterTextSplitter
+) -> list[Document]:
+    raw_pages = [page.extract_text() or "" for page in PdfReader(str(source_file)).pages]
+    join_midword = has_midword_breaks(raw_pages)
+    repeated = find_repeated_lines(raw_pages)
+    title = _normalize_title_from_path(source_file)
+
+    chunks: list[Document] = []
+    seen: set[str] = set()  # some PDFs repeat whole pages (one SOP copy per PI)
+    for page_index, raw_text in enumerate(raw_pages, start=1):
+        text = clean_page_text(raw_text, join_midword, repeated)
+        if not text or is_toc_page(text):
+            continue
+        for section_title, body in split_into_sections(text):
+            for piece in splitter.split_text(body):
+                key = " ".join(piece.lower().split())
+                if key in seen:
+                    continue
+                seen.add(key)
+                # The header gives search and reranking the context a short
+                # passage lacks ("6 inches clearance" -> which equipment).
+                header = f"{title} — {section_title}" if section_title else title
+                doc = Document(
+                    page_content=f"{header}\n{piece}",
+                    metadata={"page": page_index, "section_title": section_title or title},
+                )
+                chunks.append(enrich_document_metadata(doc, source_dir, source_file))
+    return chunks
+
+
 def load_and_split_docs(settings: Settings | None = None) -> list[Document]:
     settings = settings or get_settings()
-
-    docs: list[Document] = []
-    for raw_dir in settings.sops_source_dirs:
-        source_dir = Path(raw_dir)
-
-        if not source_dir.exists():
-            logger.warning("sops.source_dir_missing path=%s", source_dir)
-            continue
-
-        source_files = sorted(source_dir.glob("**/*.pdf"))
-
-        for source_file in source_files:
-            try:
-                reader = PdfReader(str(source_file))
-                for page_index, page in enumerate(reader.pages, start=1):
-                    text = page.extract_text() or ""
-                    if not text.strip():
-                        continue
-                    doc = Document(
-                        page_content=text,
-                        metadata={
-                            "source": str(source_file),
-                            "file_path": str(source_file),
-                            "source_name": source_file.name,
-                            "page": page_index,
-                        },
-                    )
-                    enriched = enrich_document_metadata(doc, source_dir, source_file)
-                    docs.extend(split_document_into_sections(enriched))
-            except Exception:
-                logger.warning("sops.pdf_load_failed path=%s", source_file, exc_info=True)
-
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=settings.chunk_size,
         chunk_overlap=settings.chunk_overlap,
+        separators=["\n", ". ", "; ", ", ", " ", ""],
+        keep_separator="end",
     )
-    chunks = splitter.split_documents(docs)
-    logger.info("sops.loaded raw_docs=%d chunks=%d", len(docs), len(chunks))
+
+    chunks: list[Document] = []
+    for raw_dir in settings.sops_source_dirs:
+        source_dir = Path(raw_dir)
+        if not source_dir.exists():
+            logger.warning("sops.source_dir_missing path=%s", source_dir)
+            continue
+        for source_file in sorted(source_dir.glob("**/*.pdf")):
+            try:
+                chunks.extend(_load_pdf_chunks(source_dir, source_file, splitter))
+            except Exception:
+                logger.warning("sops.pdf_load_failed path=%s", source_file, exc_info=True)
+
+    logger.info("sops.loaded chunks=%d", len(chunks))
     return chunks

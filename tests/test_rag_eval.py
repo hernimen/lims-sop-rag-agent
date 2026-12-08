@@ -5,7 +5,14 @@ from langchain_core.retrievers import BaseRetriever
 from pydantic import Field
 
 from rag.ingest import chunk_batches
-from rag.loader import enrich_document_metadata, split_document_into_sections
+from rag.loader import (
+    clean_page_text,
+    enrich_document_metadata,
+    find_repeated_lines,
+    has_midword_breaks,
+    is_toc_page,
+    split_into_sections,
+)
 from rag.query_rewriter import build_query_retriever
 from rag.retriever import summarize_retrieval_results
 from tools.sops import make_get_sop_rules
@@ -51,21 +58,51 @@ def test_enrich_document_metadata_includes_source_fields(tmp_path):
     assert enriched.metadata["page_end"] == 3
 
 
-def test_split_document_into_sections_keeps_section_metadata():
-    doc = Document(
-        page_content=(
-            "Purpose\n\nThis SOP describes the procedure.\n\n"
-            "Safety\n\nWear gloves and goggles before handling samples."
-        ),
-        metadata={"title": "sample sop", "source_name": "sample.pdf"},
+def test_clean_page_text_rejoins_wrapped_lines_and_split_ranges():
+    # Shapes taken from the shipped PDFs.
+    raw = (
+        "HAEMOCYTOMETER\n \n1.\n \nClean the coverslip.\n \n"
+        "5. Let the cells settle, about 5\n-\n10 min.\n"
+        "Fill out an Accident report within 24 \nhours."
     )
 
-    sections = split_document_into_sections(doc)
+    cleaned = clean_page_text(raw)
 
-    assert len(sections) >= 2
-    assert all("section_title" in section.metadata for section in sections)
-    assert sections[0].metadata["title"] == "sample sop"
-    assert sections[0].metadata["source_name"] == "sample.pdf"
+    assert cleaned.split("\n") == [
+        "HAEMOCYTOMETER",
+        "1. Clean the coverslip.",
+        "5. Let the cells settle, about 5-10 min. Fill out an Accident report within 24 hours.",
+    ]
+
+
+def test_midword_breaks_are_joined_only_where_the_file_uses_them():
+    broken = ["Wind back the c\noarse feed and t\nhe wheel. " * 10]
+    wrapped = ["the oven \nshould be clear and \nthe door \nclosed. " * 10 + "Issues\nthat"]
+
+    assert has_midword_breaks(broken)
+    assert not has_midword_breaks(wrapped)
+    assert "coarse" in clean_page_text(broken[0], join_midword=True)
+
+
+def test_running_headers_and_toc_pages_are_detected():
+    pages = [
+        f"Biosafety Manual {n}\n{word} is on this page." for n, word in enumerate("abcdefghij")
+    ]
+    toc = "\n".join(f"Chapter {n} ........................ {n * 10}" for n in range(6))
+
+    assert find_repeated_lines(pages) == {"biosafety manual"}
+    assert is_toc_page(toc)
+    assert not is_toc_page(pages[0])
+
+
+def test_split_into_sections_groups_text_under_headings():
+    text = "Intro line.\nINCUBATOR\nSet to 37 C.\n4.2 Large Spills\nEvacuate the area."
+
+    assert split_into_sections(text) == [
+        (None, "Intro line."),
+        ("INCUBATOR", "Set to 37 C."),
+        ("4.2 Large Spills", "Evacuate the area."),
+    ]
 
 
 def test_chunk_batches_limits_embedding_batch_size():

@@ -157,21 +157,23 @@ class RerankingRetriever(BaseRetriever):
 
 def build_retriever(settings: Settings | None = None) -> BaseRetriever:
     settings = settings or get_settings()
+    # The reranker picks the final reranker_top_k from a wider candidate pool.
+    k = settings.retriever_candidate_k if settings.reranking_enabled else settings.retriever_k
 
     vector_retriever = build_vector_store(settings).as_retriever(
         search_type="similarity_score_threshold",
         search_kwargs={
-            "k": settings.retriever_k,
+            "k": k,
             "score_threshold": settings.retriever_score_threshold,
         },
     )
 
     bm25 = BM25Retriever.from_documents(load_and_split_docs(settings))
-    bm25.k = settings.retriever_k
+    bm25.k = k
 
     logger.info(
         "retriever.built k=%d bm25_w=%.2f vector_w=%.2f",
-        settings.retriever_k,
+        k,
         settings.bm25_weight,
         settings.vector_weight,
     )

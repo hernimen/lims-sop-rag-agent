@@ -112,6 +112,12 @@ The API runs at `http://127.0.0.1:8000` (`/docs`, `GET /health`,
 `RETRIEVER_K`, retrieval weights, query rewriting and reranking are read from
 `.env`.
 
+Reranking is on in `.env.example` and the benchmark results below depend on it.
+It needs the optional `reranking` group (`uv sync --group groq --group reranking`);
+the cross-encoder model is downloaded from Hugging Face on first use. Without
+the group the reranker logs a warning and keeps the first `RERANKER_TOP_K`
+results unranked. Changing `CHUNK_SIZE` or the loader requires `make ingest`.
+
 ## Testing
 
 ```bash
@@ -124,7 +130,7 @@ make benchmark   # runs the real agent end to end
 ### Benchmark
 
 `make benchmark` runs the whole pipeline (retrieval, agent, LLM and validator)
-on 17 questions written from the documents in `data/`:
+on 17 development questions written from the documents in `data/`:
 
 - 14 questions with a known answer. Each one lists the file it comes from and the
   facts the answer has to contain. They cover autoclave use, the laminar flow
@@ -133,15 +139,24 @@ on 17 questions written from the documents in `data/`:
 - 3 questions the agent should refuse: a reagent and an instrument that aren't in
   the documents, and an off-topic question.
 
+A separate held-out set of 10 questions (8 answerable, 2 to refuse) was written
+after the changes below and is not used for tuning. Run it with
+`uv run python -m eval.runner --set holdout` (or `--set all`). Only the
+development set is gated.
+
 | Metric | Meaning |
 | --- | --- |
 | Accuracy | Has every required fact, or correctly refuses |
 | Retrieval hit rate | The right document was among the cited sources |
+| Answer in context | Every required fact appears in the retrieved text |
 | Fact recall | Share of required facts found in the answer |
 | Correct refusals | Unanswerable questions that were refused |
 | Unsupported answers | Unanswerable questions that got an answer anyway |
 
-Every answer, citation and validator decision is saved to `eval_report.json`.
+Every answer, citation and validator decision is saved to `eval_report.json`,
+with the agent's search queries, the answer the validator replaced (if any) and,
+for each miss, the stage that lost it: `retrieval_miss`, `validator_blocked`,
+`refused_despite_evidence` or `incomplete_answer`.
 The command fails if accuracy or retrieval hit rate is under 80%, or if any
 unanswerable question gets an answer. With the `eval` dependency group,
 `--ragas` adds Ragas scores for the same runs.
@@ -155,9 +170,15 @@ Groq `openai/gpt-oss-120b`, `nomic-embed-text` embeddings.
 | Baseline* | 47% | 93% | 39% | 100% | 0 |
 | Validator fixes | 59% | 93% | 50% | 100% | 0 |
 | Validator fixes + `RETRIEVER_K=8` | 65% | 100% | 61% | 100% | 0 |
+| + text cleaning, section chunks, no word filter, reranking | 94% | 100% | 96% | 100% | 0 |
+| + prompt: search again before refusing | 94% | 100% | 96% | 100% | 0 |
+| Held-out set (10 questions), final version | 100% | 100% | 100% | 100% | 0 |
 
 \*Scored before two fixes to the benchmark's own matching rules, so it is a few
 points low. The `RETRIEVER_K=8` result was the same in two separate runs.
+Answer in context went from 9/14 to 13/14 with the retrieval changes (measured
+without the LLM). The prompt change made no measurable difference on this set;
+it is kept because it only adds a second search before a refusal.
 
 What the first runs showed:
 
@@ -168,11 +189,32 @@ What the first runs showed:
 - With 4 chunks per search, the 600-page BMBL manual pushed the shorter SOPs out
   of the results. With 8, the right document was retrieved for every question.
 
+What the 65% → 94% step fixed:
+
+- The PDF text was broken mid-word and mid-number ("Let t\nhe cells", "5\n-\n10",
+  "24 \nhours"). The loader now rejoins wrapped lines and split ranges, drops
+  running headers, table-of-contents pages and duplicate chunks, and splits on
+  headings into 1,000-character chunks that start with the document and section
+  name. BMBL went from 3,477 to about 2,000 chunks.
+- The SOP tool kept only chunks containing the first word of the query that
+  wasn't a stop word, which was often "long", "much" or "after". It now keeps
+  the retriever's ranking and only filters on an explicit SOP code.
+- Each retriever now fetches 20 candidates and a cross-encoder keeps the best 8.
+- The validator blocked a correct eyewash answer because the question said
+  "flushed" and the SOP says "rinse". It now blocks only when most of the
+  question's terms used in the answer are missing from the evidence; a single
+  paraphrased term is recorded as a warning.
+
 ### Known limitations
 
-- In 4 questions the right document is found but not the paragraph with the
-  answer, so the agent refuses. Section-aware chunking and reranking a larger set
-  of candidates are the next things to try.
+- `spill-unknown-material` still misses "Activate the Fire Alarm": that step is in
+  a hazmat chunk that isn't in the top 8 for the agent's query.
+- Latency: on the Groq free tier (8,000 tokens per minute) the larger evidence
+  chunks hit the token limit, so median latency in the benchmark is about 20 s,
+  most of it waiting on rate-limit retries. Retrieval and reranking take about
+  0.2 s.
+- 27 questions in total is still small; one question is about 6 points on the
+  development set.
 - For a large spill of unknown material, the agent says to evacuate but leaves
   out activating the fire alarm. The validator checks that what is said is
   supported, not that nothing important is missing.

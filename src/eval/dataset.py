@@ -121,3 +121,80 @@ def build_default_benchmark_cases() -> list[BenchmarkCase]:
             should_abstain=True,
         ),
     ]
+
+
+def build_holdout_benchmark_cases() -> list[BenchmarkCase]:
+    """Questions kept out of tuning, to check that improvements carry over.
+
+    Written after the retrieval and prompt changes were made against the
+    default set; every fact was checked against the cleaned PDF text.
+    """
+    return [
+        BenchmarkCase(
+            id="holdout-autoclave-glassware-cycle",
+            question="Which autoclave cycle should be used for glassware?",
+            expected_sources=(AUTOCLAVE,),
+            required_facts=("fast exhaust",),
+        ),
+        BenchmarkCase(
+            id="holdout-autoclave-forbidden-materials",
+            question="Which materials must not be autoclaved?",
+            expected_sources=(AUTOCLAVE,),
+            required_facts=("chemical|bleach|disinfectant", "radioactive"),
+        ),
+        BenchmarkCase(
+            id="holdout-autoclave-tape",
+            question="How does autoclave tape show that it was exposed to high temperatures?",
+            expected_sources=(AUTOCLAVE,),
+            required_facts=("black line|black stripe|black mark",),
+        ),
+        BenchmarkCase(
+            id="holdout-lab-manual-sterilization-time",
+            question="According to the lab manual, how long should the autoclave run to sterilize?",
+            expected_sources=(LAB_MANUAL,),
+            required_facts=("15-20|15 to 20|15 and 20",),
+        ),
+        BenchmarkCase(
+            id="holdout-hot-plate-stabilize",
+            question=(
+                "How long should you wait for the hot plate and liquid temperatures to stabilize?"
+            ),
+            expected_sources=(LAB_MANUAL,),
+            required_facts=("10 min|ten min",),
+        ),
+        BenchmarkCase(
+            id="holdout-emergency-shower",
+            question=(
+                "After a chemical spill on your clothes, "
+                "how long should you use the emergency shower?"
+            ),
+            expected_sources=(GENERAL_LAB,),
+            required_facts=("15 min|fifteen min",),
+        ),
+        BenchmarkCase(
+            id="holdout-spill-disposal-extension",
+            question=(
+                "Which phone extension gives disposal instructions after a spill is cleaned up?"
+            ),
+            expected_sources=(SPILLS,),
+            required_facts=("32999",),
+        ),
+        BenchmarkCase(
+            id="holdout-bmbl-bsl1-agents",
+            question="What kind of agents is Biosafety Level 1 suitable for?",
+            expected_sources=(BMBL,),
+            required_facts=(
+                "not known to consistently cause disease|well-characterized|well characterized",
+            ),
+        ),
+        BenchmarkCase(
+            id="holdout-abstain-ph-meter-calibration",
+            question="How often must the PH-450 pH meter be calibrated?",
+            should_abstain=True,
+        ),
+        BenchmarkCase(
+            id="holdout-abstain-vacation-policy",
+            question="How many vacation days do lab staff get per year?",
+            should_abstain=True,
+        ),
+    ]

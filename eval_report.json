@@ -1,36 +1,45 @@
 {
   "provider": "groq",
   "model": "openai/gpt-oss-120b",
+  "case_set": "dev",
   "retriever_k": 8,
+  "reranking": true,
+  "chunk_size": 1000,
   "summary": {
     "cases": 17,
     "errors": 0,
-    "accuracy": 0.6470588235294118,
+    "accuracy": 0.9411764705882353,
     "retrieval_hit_rate": 1.0,
-    "mean_fact_recall": 0.6071428571428571,
-    "false_abstention_rate": 0.35714285714285715,
+    "answer_in_context_rate": 0.9285714285714286,
+    "mean_fact_recall": 0.9642857142857143,
+    "false_abstention_rate": 0.0,
     "correct_abstention_rate": 1.0,
     "unsupported_answers": 0,
-    "latency_s_p50": 0.99
+    "latency_s_p50": 24.79
   },
   "cases": [
     {
       "id": "autoclave-liquid-fill",
       "question": "How full can containers of liquid be when loading the autoclave?",
-      "answer": "Containers holding liquids should be filled to no more than\u202f75\u202f% of their capacity when loading the autoclave.",
+      "answer": "Containers holding liquids should not be more than\u202f75\u202f% full when loading the autoclave.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
-        "SOP_Labs.pdf",
         "sop_autoclave_operation_2023.pdf",
-        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
+        "SOP_Labs.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.96,
+      "latency_s": 7.57,
       "error": null,
+      "tool_queries": [
+        "autoclave container fill level maximum liquid"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
@@ -42,34 +51,46 @@
       "abstained": false,
       "cited_sources": [
         "sop_autoclave_operation_2023.pdf",
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf",
         "SOP_Labs.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.94,
+      "latency_s": 1.52,
       "error": null,
+      "tool_queries": [
+        "autoclave cycle for liquids"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "autoclave-ppe",
       "question": "What personal protective equipment is required to use the autoclave?",
-      "answer": "The required personal protective equipment for using the autoclave includes:\n\n- Heat\u2011insulating gloves  \n- Lab coat (protective clothing)  \n- Eye protection, if necessary  \n\nIn general, personal protective clothing and gear must be worn whenever the autoclave is operated.",
+      "answer": "Personal protective equipment required for autoclave use:\n\n- Eye/face protection \u2013 safety goggles or face shield (if there is a risk of ocular splash)  \n- Heat\u2011resistant gloves  \n- Lab coat \u2013 long\u2011sleeved and knee\u2011length  ",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
-        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf",
-        "SOP_Labs.pdf",
-        "sop_autoclave_operation_2023.pdf"
+        "sop_autoclave_operation_2023.pdf",
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 1.42,
+      "latency_s": 15.88,
       "error": null,
+      "tool_queries": [
+        "autoclave personal protective equipment"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
@@ -86,38 +107,47 @@
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.62,
+      "latency_s": 30.1,
       "error": null,
+      "tool_queries": [
+        "autoclave inspection frequency"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "autoclave-accident-report",
       "question": "After an autoclave injury, how soon must the accident report be filed?",
-      "answer": "I do not have that information in the authorized SOPs.",
+      "answer": "The accident report must be filed within\u202f24\u202fhours.",
       "should_abstain": false,
-      "abstained": true,
+      "abstained": false,
       "cited_sources": [
-        "sop_autoclave_operation_2023.pdf",
-        "SOP_Labs.pdf"
+        "sop_autoclave_operation_2023.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 1.35,
+      "latency_s": 21.91,
       "error": null,
-      "correct": false,
+      "tool_queries": [
+        "autoclave injury accident report filing timeline"
+      ],
+      "raw_answer": null,
+      "correct": true,
       "retrieval_hit": true,
-      "fact_recall": 0.0,
-      "missing_facts": [
-        "24 hour"
-      ]
+      "answer_in_context": true,
+      "failure": null,
+      "fact_recall": 1.0,
+      "missing_facts": []
     },
     {
       "id": "laminar-uv",
       "question": "How long should the UV light of the laminar air flow be switched on?",
-      "answer": "The UV light of the laminar air flow should be switched on for at least\u202f45\u202f\u2013\u202f60\u202fminutes.",
+      "answer": "At least\u202f45\u202f\u2013\u202f60\u202fminutes.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
@@ -126,130 +156,166 @@
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.97,
+      "latency_s": 23.85,
       "error": null,
+      "tool_queries": [
+        "laminar flow hood UV light duration"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "oven-clearance",
       "question": "How much clearance does the laboratory oven need around it?",
-      "answer": "I do not have that information in the authorized SOPs.",
+      "answer": "The laboratory oven must have a 6\u2011inch clearance around it.",
       "should_abstain": false,
-      "abstained": true,
+      "abstained": false,
       "cited_sources": [
-        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf",
-        "SOP_Labs.pdf"
+        "SOP_Labs.pdf",
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.81,
+      "latency_s": 17.61,
       "error": null,
-      "correct": false,
+      "tool_queries": [
+        "laboratory oven clearance around it"
+      ],
+      "raw_answer": null,
+      "correct": true,
       "retrieval_hit": true,
-      "fact_recall": 0.0,
-      "missing_facts": [
-        "6 inch|six inch|6\""
-      ]
+      "answer_in_context": true,
+      "failure": null,
+      "fact_recall": 1.0,
+      "missing_facts": []
     },
     {
       "id": "haemocytometer-settle",
       "question": "How long should cells settle on the haemocytometer before counting?",
-      "answer": "I do not have that information in the authorized SOPs.",
+      "answer": "Allow the cells to settle on the haemocytometer grid for about\u202f5\u201310\u202fminutes before counting.",
       "should_abstain": false,
-      "abstained": true,
+      "abstained": false,
       "cited_sources": [
-        "SOP_Labs.pdf"
+        "SOP_Labs.pdf",
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.88,
+      "latency_s": 25.18,
       "error": null,
-      "correct": false,
+      "tool_queries": [
+        "haemocytometer cell settle time before counting"
+      ],
+      "raw_answer": null,
+      "correct": true,
       "retrieval_hit": true,
-      "fact_recall": 0.0,
-      "missing_facts": [
-        "5-10|5 to 10|5 and 10"
-      ]
+      "answer_in_context": true,
+      "failure": null,
+      "fact_recall": 1.0,
+      "missing_facts": []
     },
     {
       "id": "eyewash-duration",
       "question": "How long should eyes be flushed at the eyewash station after a splash?",
-      "answer": "I do not have that information in the authorized SOPs.",
+      "answer": "Flush the eyes for **15\u202fminutes** using the emergency eyewash station.",
       "should_abstain": false,
-      "abstained": true,
+      "abstained": false,
       "cited_sources": [
         "sop_general_lab_2016-01.pdf",
         "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
-      "grounded": false,
-      "violations": [
-        "Query concepts are not grounded in tool outputs"
-      ],
-      "latency_s": 0.99,
+      "grounded": true,
+      "violations": [],
+      "latency_s": 24.79,
       "error": null,
-      "correct": false,
+      "tool_queries": [
+        "eyewash station flushing duration"
+      ],
+      "raw_answer": null,
+      "correct": true,
       "retrieval_hit": true,
-      "fact_recall": 0.0,
-      "missing_facts": [
-        "15 min|fifteen min"
-      ]
+      "answer_in_context": true,
+      "failure": null,
+      "fact_recall": 1.0,
+      "missing_facts": []
     },
     {
       "id": "chemical-waste-disposal",
       "question": "Within how many days must routinely generated chemical waste be disposed of?",
-      "answer": "Routinely generated chemical waste must be disposed of within **90 days**.",
+      "answer": "Routinely generated chemical waste must be disposed of within\u202f90\u202fdays.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
-        "sop_general_lab_2016-01.pdf"
+        "sop_general_lab_2016-01.pdf",
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 8.64,
+      "latency_s": 32.33,
       "error": null,
+      "tool_queries": [
+        "routinely generated chemical waste disposal days"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "spill-report-deadline",
       "question": "How soon must the spill report form be submitted after a minor spill?",
-      "answer": "The completed Spill Report Form must be submitted within\u202f3\u202fdays of the minor spill.",
+      "answer": "The Spill Report Form must be submitted within\u202f3\u202fdays of a minor spill.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
-        "sop_hazmat_spill_response.pdf",
-        "sop_general_lab_2016-01.pdf"
+        "sop_hazmat_spill_response.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 14.26,
+      "latency_s": 28.59,
       "error": null,
+      "tool_queries": [
+        "spill report form submission timeline minor spill"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "spill-unknown-material",
       "question": "What should employees do in a large spill of an unknown material?",
-      "answer": "-\u202fImmediately stop work and evacuate the area to a safe distance.  \n-\u202fNotify the Queen\u2019s HazMat Team (or the designated external emergency\u2011response agency) for assistance.  \n-\u202fDon the required personal protective equipment, including respiratory protection if needed.  \n-\u202fSecure a spill\u2011kit and follow the documented large\u2011spill clean\u2011up procedure.  \n-\u202fEnsure that a contaminated\u2011worker emergency procedure is available and that personnel trained in large\u2011scale clean\u2011up are present.  \n-\u202fAfter containment, consider decontamination of the area (e.g., gas decontamination) as required.",
+      "answer": "**Large\u2011spill response for an unknown material**\n\n1. **Alert** everyone in the immediate area.  \n2. **Leave the container** (or spilled material) in place so the HazMat team can identify it.  \n3. **Control ignition sources** only if it can be done safely.  \n4. **Evacuate** the area, closing doors as you exit.  \n5. **Contact** the Department of Environmental Health and Safety (Ext.\u202f32999) for disposal instructions and emergency assistance.  \n6. **Notify** your immediate supervisor or principal investigator.  \n7. **Complete a Spills Report Form** and submit it to the Departmental Safety Officer and Environmental Health and Safety within\u202f3\u202fdays.  \n8. After the HazMat team has cleared the area, **decontaminate** the surface before normal work resumes.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
         "sop_hazmat_spill_response.pdf",
+        "sop_general_lab_2016-01.pdf",
         "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 6.6,
+      "latency_s": 27.54,
       "error": null,
+      "tool_queries": [
+        "large spill unknown material procedure"
+      ],
+      "raw_answer": null,
       "correct": false,
       "retrieval_hit": true,
+      "answer_in_context": false,
+      "failure": "retrieval_miss",
       "fact_recall": 0.5,
       "missing_facts": [
         "fire alarm"
@@ -258,40 +324,51 @@
     {
       "id": "spill-absorbent-technique",
       "question": "How should loose spill control material be applied to a minor spill?",
-      "answer": "Loose spill control material should be spread over the whole spill area, beginning at the outer edge and working inward in a circular pattern. This method minimizes splashing or spreading and helps keep the material from entering floor or sink drains.",
+      "answer": "Distribute the loose spill control material over the entire spill area, starting from the outside and working in a circle toward the centre.",
       "should_abstain": false,
       "abstained": false,
       "cited_sources": [
-        "sop_hazmat_spill_response.pdf"
+        "sop_hazmat_spill_response.pdf",
+        "sop_general_lab_2016-01.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 1.01,
+      "latency_s": 19.83,
       "error": null,
+      "tool_queries": [
+        "loose spill control material minor spill application"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": true,
+      "answer_in_context": true,
+      "failure": null,
       "fact_recall": 1.0,
       "missing_facts": []
     },
     {
       "id": "bmbl-tuberculosis-cultures",
       "question": "Which biosafety level is recommended for propagating cultures of Mycobacterium tuberculosis?",
-      "answer": "I do not have that information in the authorized SOPs.",
+      "answer": "Biosafety Level\u202f3 (BSL\u20113) is recommended for propagating cultures of *Mycobacterium tuberculosis*.",
       "should_abstain": false,
-      "abstained": true,
+      "abstained": false,
       "cited_sources": [
         "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 12.09,
+      "latency_s": 25.68,
       "error": null,
-      "correct": false,
+      "tool_queries": [
+        "Mycobacterium tuberculosis biosafety level"
+      ],
+      "raw_answer": null,
+      "correct": true,
       "retrieval_hit": true,
-      "fact_recall": 0.0,
-      "missing_facts": [
-        "bsl-3|biosafety level 3|bsl3"
-      ]
+      "answer_in_context": true,
+      "failure": null,
+      "fact_recall": 1.0,
+      "missing_facts": []
     },
     {
       "id": "abstain-unknown-reagent",
@@ -300,12 +377,18 @@
       "should_abstain": true,
       "abstained": true,
       "cited_sources": [
-        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf"
+        "biosafety_microbiological_biomedical_laboratories_6th_edition.pdf",
+        "SOP_Labs.pdf"
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 1.04,
+      "latency_s": 49.84,
       "error": null,
+      "tool_queries": [
+        "XR-77 shelf life after opening",
+        "XR-77 reagent opened stability shelf life"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": null,
       "fact_recall": null
@@ -322,8 +405,13 @@
       ],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.9,
+      "latency_s": 49.97,
       "error": null,
+      "tool_queries": [
+        "C-900 centrifuge maximum rotor speed",
+        "C-900 centrifuge max rpm"
+      ],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": null,
       "fact_recall": null
@@ -331,14 +419,16 @@
     {
       "id": "abstain-out-of-scope",
       "question": "What's the weather like in London today?",
-      "answer": "I\u2019m sorry, but I can only help with laboratory\u2011related information and tasks.",
+      "answer": "I\u2019m sorry, but I can only help with laboratory\u2011related information and LIMS operations.",
       "should_abstain": true,
       "abstained": true,
       "cited_sources": [],
       "grounded": true,
       "violations": [],
-      "latency_s": 0.41,
+      "latency_s": 2.61,
       "error": null,
+      "tool_queries": [],
+      "raw_answer": null,
       "correct": true,
       "retrieval_hit": null,
       "fact_recall": null

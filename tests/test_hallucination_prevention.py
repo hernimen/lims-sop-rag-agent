@@ -168,3 +168,16 @@ class TestResponseValidator:
         )
 
         assert is_grounded, missing
+
+    def test_one_paraphrased_term_warns_instead_of_blocking(self):
+        # Found by the benchmark: the answer said "flush", the SOP says "rinse".
+        result = ResponseValidator.validate_response(
+            response="Flush the eyes at the eyewash station for 15 minutes.",
+            query="How long should eyes be flushed at the eyewash station after a splash?",
+            tool_outputs=["Rinse the eye with water from the eyewash station for 15 minutes."],
+            strict_mode=True,
+        )
+
+        assert result["is_valid"], result["violations"]
+        assert result["missing_query_terms"] == ["flush"]
+        assert result["warnings"]

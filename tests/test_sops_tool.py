@@ -1,6 +1,6 @@
 from langchain_core.documents import Document
 
-from tools.sops import _document_matches_identifier, _document_matches_subject, make_get_sop_rules
+from tools.sops import _document_matches_identifier, make_get_sop_rules
 
 
 def test_get_sop_rules_returns_concatenated_docs(stub_retriever):
@@ -26,27 +26,23 @@ def test_get_sop_rules_limits_evidence_documents(stub_retriever):
     assert content.count("[source:") == 3
 
 
-def test_get_sop_rules_prefers_documents_matching_named_instrument(stub_retriever):
+def test_get_sop_rules_keeps_retriever_ranking_without_word_filter(stub_retriever):
+    # Found by the benchmark: a filter on the query's first word ("long") dropped
+    # the chunk with the answer.
     stub_retriever.docs = [
         Document(
-            page_content="Autoclave sterilization procedure.",
-            metadata={"source_name": "autoclave.pdf"},
+            page_content="Let the cells settle onto the grid, about 5-10 min.",
+            metadata={"source_name": "SOP_Labs.pdf"},
         ),
-        Document(
-            page_content="Shaker operation procedure.", metadata={"source_name": "shaker.pdf"}
-        ),
-        Document(
-            page_content="General biosafety requirements.", metadata={"source_name": "safety.pdf"}
-        ),
+        Document(page_content="Long-term storage.", metadata={"source_name": "other.pdf"}),
     ]
 
     content = make_get_sop_rules(stub_retriever).invoke(
-        {"query": "autoclave operation procedure safety"}
+        {"query": "How long should cells settle on the haemocytometer?"}
     )
 
-    assert "autoclave.pdf" in content
-    assert "shaker.pdf" not in content
-    assert "safety.pdf" not in content
+    assert "SOP_Labs.pdf" in content
+    assert "other.pdf" in content
 
 
 def test_get_sop_rules_prioritizes_explicit_sop_identifier(stub_retriever):
@@ -77,9 +73,3 @@ def test_sop_identifier_does_not_match_longer_identifier():
     doc = Document(page_content="Storage requirements.", metadata={"document_id": "sop-020"})
 
     assert not _document_matches_identifier(doc, "sop-02")
-
-
-def test_subject_matching_uses_complete_tokens():
-    doc = Document(page_content="Laboratory safety requirements.")
-
-    assert not _document_matches_subject(doc, "lab")

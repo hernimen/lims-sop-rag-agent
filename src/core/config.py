@@ -26,10 +26,12 @@ class Settings(BaseSettings):
     chroma_collection: str = "lims_sops"
 
     sops_source_dirs: list[str] = Field(default=["./data/sops", "./data/equipment_manuals"])
-    chunk_size: int = 500
-    chunk_overlap: int = 50
+    chunk_size: int = 1000
+    chunk_overlap: int = 150
 
-    retriever_k: int = 8  # benchmark: k=4 -> 59% accuracy, k=8 -> 65% (retrieval hit 100%)
+    retriever_k: int = 8  # used directly when reranking is off
+    # With reranking on, each retriever fetches this many candidates for the reranker.
+    retriever_candidate_k: int = 20
     retriever_score_threshold: float = 0.0
     bm25_weight: float = 0.5
     vector_weight: float = 0.5
@@ -42,7 +44,7 @@ class Settings(BaseSettings):
     # Re-ranking settings
     reranking_enabled: bool = Field(default=True)
     reranker_model: str = Field(default="cross-encoder/ms-marco-MiniLM-L-12-v2")
-    reranker_top_k: int = Field(default=5)
+    reranker_top_k: int = Field(default=8)
 
     database_url: str = Field(default="sqlite:///./data/lims_agent.db")
 

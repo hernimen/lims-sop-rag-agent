@@ -50,6 +50,7 @@ class ValidationMiddleware:
             if not validation["is_valid"]:
                 logger.error("validation.failed violations=%s", validation["violations"])
                 fallback = "I do not have that information in the authorized SOPs."
+                validation["raw_answer"] = str(last_message.content)
                 last_message.content = fallback
                 if hasattr(last_message, "additional_kwargs"):
                     last_message.additional_kwargs["validation_failed"] = validation

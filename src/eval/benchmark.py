@@ -47,6 +47,8 @@ class AgentRun:
     violations: tuple[str, ...] = ()
     latency_s: float = 0.0
     error: str | None = None
+    tool_queries: tuple[str, ...] = ()
+    raw_answer: str | None = None  # answer before the validator replaced it, if it did
 
 
 _DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2013": "-", "\u2014": "-"})
@@ -85,6 +87,8 @@ def score_case(case: BenchmarkCase, run: AgentRun) -> dict[str, Any]:
         "violations": list(run.violations),
         "latency_s": round(run.latency_s, 2),
         "error": run.error,
+        "tool_queries": list(run.tool_queries),
+        "raw_answer": run.raw_answer,
     }
     if run.error:
         return {**base, "correct": False, "retrieval_hit": None, "fact_recall": None}
@@ -93,13 +97,29 @@ def score_case(case: BenchmarkCase, run: AgentRun) -> dict[str, Any]:
 
     found = [fact for fact in case.required_facts if fact_found(fact, run.answer)]
     fact_recall = len(found) / len(case.required_facts) if case.required_facts else 1.0
+    correct = not abstained and fact_recall == 1.0
+    context = " ".join(run.contexts)
+    answer_in_context = all(fact_found(fact, context) for fact in case.required_facts)
     return {
         **base,
-        "correct": not abstained and fact_recall == 1.0,
+        "correct": correct,
         "retrieval_hit": any(src in run.cited_sources for src in case.expected_sources),
+        "answer_in_context": answer_in_context,
+        "failure": None if correct else classify_failure(run, abstained, answer_in_context),
         "fact_recall": fact_recall,
         "missing_facts": [f for f in case.required_facts if f not in found],
     }
+
+
+def classify_failure(run: AgentRun, abstained: bool, answer_in_context: bool) -> str:
+    """Name the stage that lost an answerable case."""
+    if run.grounded is False and run.raw_answer is not None:
+        return "validator_blocked"
+    if not answer_in_context:
+        return "retrieval_miss"
+    if abstained:
+        return "refused_despite_evidence"
+    return "incomplete_answer"
 
 
 def _rate(values: Sequence[bool]) -> float:
@@ -116,6 +136,8 @@ def summarise(scored: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "errors": len(scored) - len(ok),
         "accuracy": _rate([s["correct"] for s in ok]),
         "retrieval_hit_rate": _rate([s["retrieval_hit"] for s in answerable]),
+        # Every required fact appears in the retrieved text (passage-level retrieval).
+        "answer_in_context_rate": _rate([s["answer_in_context"] for s in answerable]),
         "mean_fact_recall": statistics.fmean([s["fact_recall"] for s in answerable])
         if answerable
         else 0.0,

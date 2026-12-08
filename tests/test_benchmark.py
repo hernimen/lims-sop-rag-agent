@@ -16,7 +16,7 @@ from eval.benchmark import (
     score_case,
     summarise,
 )
-from eval.dataset import build_default_benchmark_cases
+from eval.dataset import build_default_benchmark_cases, build_holdout_benchmark_cases
 from eval.runner import run_case
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -32,7 +32,7 @@ FALLBACK = "I do not have that information in the authorized SOPs."
 
 
 def test_dataset_cases_point_at_documents_that_exist():
-    cases = build_default_benchmark_cases()
+    cases = build_default_benchmark_cases() + build_holdout_benchmark_cases()
     shipped = {p.name for p in DATA_DIR.rglob("*.pdf")}
 
     assert len({c.id for c in cases}) == len(cases)
@@ -155,3 +155,44 @@ def test_run_case_records_errors_instead_of_raising():
     run = asyncio.run(run_case(failing_invoke, ANSWERABLE))
 
     assert run.error == "RuntimeError: rate limited"
+
+
+def test_failures_are_attributed_to_a_pipeline_stage():
+    evidence = ("The pH range is 6.8-7.4.",)
+
+    blocked = AgentRun(FALLBACK, contexts=evidence, grounded=False, raw_answer="6.8 to 7.4")
+    refused = AgentRun(FALLBACK, contexts=evidence, grounded=True)
+    missed = AgentRun(FALLBACK, contexts=("Unrelated text.",), grounded=True)
+    partial = AgentRun("About 6.8.", contexts=evidence, grounded=True)
+
+    assert score_case(ANSWERABLE, blocked)["failure"] == "validator_blocked"
+    assert score_case(ANSWERABLE, refused)["failure"] == "refused_despite_evidence"
+    assert score_case(ANSWERABLE, missed)["failure"] == "retrieval_miss"
+    assert score_case(ANSWERABLE, partial)["failure"] == "incomplete_answer"
+
+    good = score_case(ANSWERABLE, AgentRun("6.8 to 7.4", contexts=evidence))
+    assert good["failure"] is None and good["answer_in_context"]
+    assert summarise([good, score_case(ANSWERABLE, missed)])["answer_in_context_rate"] == 0.5
+
+
+def test_run_case_records_tool_queries_and_raw_answer():
+    async def fake_invoke(inputs, config):
+        return {
+            "messages": [
+                HumanMessage(content="What is the pH range?"),
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"name": "get_sop_rules", "args": {"query": "pH range"}, "id": "1"}
+                    ],
+                ),
+                ToolMessage(content="evidence", tool_call_id="1"),
+                AIMessage(content=FALLBACK),
+            ],
+            "_validation": {"is_valid": False, "raw_answer": "6.8 to 7.4"},
+        }
+
+    run = asyncio.run(run_case(fake_invoke, ANSWERABLE))
+
+    assert run.tool_queries == ("pH range",)
+    assert run.raw_answer == "6.8 to 7.4"

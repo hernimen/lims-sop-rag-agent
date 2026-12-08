@@ -195,7 +195,12 @@ class ResponseValidator:
     def verify_query_grounded(
         cls, response: str, query: str, tool_outputs: list[str]
     ) -> tuple[bool, list[str]]:
-        """Check that the evidence covers the question's meaningful terms."""
+        """Check that the evidence covers the question's terms the answer relies on.
+
+        Returns the missing terms either way. The check fails only when most of
+        those terms are missing: one paraphrased word ("flush" vs "rinse") is
+        tolerated, an answer about a different subject is not.
+        """
         if not query or not tool_outputs:
             return True, []
 
@@ -214,15 +219,17 @@ class ResponseValidator:
         claimed_query_terms = query_terms & response_terms
         missing_terms = sorted(claimed_query_terms - evidence_terms)
 
-        if missing_terms:
-            logger.warning(
-                "hallucination.ungrounded_query_terms claimed_terms=%s missing_terms=%s",
-                claimed_query_terms,
-                missing_terms,
-            )
-            return False, missing_terms
+        if not missing_terms:
+            return True, []
 
-        return True, []
+        is_grounded = len(missing_terms) * 2 <= len(claimed_query_terms)
+        logger.warning(
+            "hallucination.ungrounded_query_terms claimed_terms=%s missing_terms=%s blocked=%s",
+            claimed_query_terms,
+            missing_terms,
+            not is_grounded,
+        )
+        return is_grounded, missing_terms
 
     @classmethod
     def validate_response(
@@ -234,6 +241,7 @@ class ResponseValidator:
     ) -> dict[str, Any]:
         violations = []
         hallucinated_numbers = []
+        warnings: list[str] = []
         missing_query_terms: list[str] = []
         forbidden_phrases: list[str] = []
 
@@ -253,6 +261,8 @@ class ResponseValidator:
             )
             if not query_is_grounded:
                 violations.append("Query concepts are not grounded in tool outputs")
+            elif missing_query_terms:
+                warnings.append("Some query terms are paraphrased, not quoted, from tool outputs")
 
         is_valid = len(violations) == 0 or not strict_mode
 
@@ -265,6 +275,7 @@ class ResponseValidator:
         return {
             "is_valid": is_valid,
             "violations": violations,
+            "warnings": warnings,
             "hallucinated_numbers": hallucinated_numbers,
             "missing_query_terms": missing_query_terms,
             "forbidden_phrases": forbidden_phrases,
