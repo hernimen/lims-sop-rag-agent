@@ -20,8 +20,9 @@ scope.
   in the retrieved evidence, otherwise the answer is replaced with a refusal.
 - A sample-data tool for questions about sample status.
 - An end-to-end benchmark that runs the real agent and scores its answers.
-- Optional query expansion (`MultiQueryRetriever`) and cross-encoder reranking,
-  both off by default in `.env`.
+- Optional query expansion (`MultiQueryRetriever`) is off in `.env.example`;
+  cross-encoder reranking is enabled there and requires the optional `reranking`
+  dependency group.
 
 ## Architecture
 
