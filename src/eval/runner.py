@@ -20,24 +20,18 @@ from typing import Any
 
 from langgraph.checkpoint.memory import MemorySaver
 
-from agent.graph import build_agent_graph
+from agent.runtime import build_lims_runtime
 from api.routes.chat import extract_citations
 from core.config import Settings, get_settings
 from eval.benchmark import AgentRun, BenchmarkCase, check_thresholds, score_case, summarise
 from eval.dataset import build_default_benchmark_cases, build_holdout_benchmark_cases
-from middleware.validation import ValidationMiddleware
-from rag.retriever import build_retriever
-from tools.samples import get_sample_data
-from tools.sops import make_get_sop_rules
 
 AgentInvoke = Callable[[dict[str, Any], dict[str, Any] | None], Awaitable[dict[str, Any]]]
 
 
 def build_agent_invoke(settings: Settings) -> AgentInvoke:
     """Same wiring as the API, with an in-memory checkpointer."""
-    tools = [get_sample_data, make_get_sop_rules(build_retriever(settings))]
-    graph = build_agent_graph(tools, MemorySaver(), settings)
-    return ValidationMiddleware(settings).wrap_agent(graph)
+    return build_lims_runtime(settings, MemorySaver()).invoke
 
 
 async def run_case(invoke: AgentInvoke, case: BenchmarkCase) -> AgentRun:

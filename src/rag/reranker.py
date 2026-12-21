@@ -1,9 +1,13 @@
 import asyncio
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any
 
+from langchain_core.callbacks import Callbacks
 from langchain_core.documents import Document
+from langchain_core.documents.compressor import BaseDocumentCompressor
+from pydantic import ConfigDict
 
 from core.config import Settings, get_settings
 
@@ -84,6 +88,46 @@ class CrossEncoderReranker(DocumentReranker):
                 exc_info=True,
             )
             return documents[: self.top_k]
+
+
+class CrossEncoderDocumentCompressor(BaseDocumentCompressor):
+    """Adapt the project reranker to LangChain compression retrieval."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    reranker: DocumentReranker
+
+    def compress_documents(
+        self,
+        documents: Sequence[Document],
+        query: str,
+        callbacks: Callbacks | None = None,
+    ) -> Sequence[Document]:
+        if not documents:
+            return documents
+        try:
+            ranked = asyncio.run(self.reranker.rerank(list(documents), query))
+            logger.info("rag.reranking total=%d reranked=%d", len(documents), len(ranked))
+            return ranked
+        except Exception:
+            logger.warning("rag.reranking_failed returning_original", exc_info=True)
+            return documents
+
+    async def acompress_documents(
+        self,
+        documents: Sequence[Document],
+        query: str,
+        callbacks: Callbacks | None = None,
+    ) -> Sequence[Document]:
+        if not documents:
+            return documents
+        try:
+            ranked = await self.reranker.rerank(list(documents), query)
+            logger.info("rag.reranking total=%d reranked=%d", len(documents), len(ranked))
+            return ranked
+        except Exception:
+            logger.warning("rag.reranking_failed returning_original", exc_info=True)
+            return documents
 
 
 def build_reranker(settings: Settings | None = None) -> DocumentReranker:

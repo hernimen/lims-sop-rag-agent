@@ -4,7 +4,7 @@ import sys
 from langchain_core.documents import Document
 
 from rag import reranker as reranker_module
-from rag.reranker import CrossEncoderReranker
+from rag.reranker import CrossEncoderDocumentCompressor, CrossEncoderReranker
 
 
 def test_reranker_module_imports_without_sentence_transformers():
@@ -67,3 +67,17 @@ async def test_cross_encoder_rerank_offloads_prediction_to_worker(monkeypatch):
     assert calls == [
         [("laboratory query", "low relevance"), ("laboratory query", "high relevance")]
     ]
+
+
+def test_document_compressor_adapts_reranker_documents():
+    reranker = CrossEncoderReranker(top_k=1)
+    reranker.rerank = None
+    compressor = CrossEncoderDocumentCompressor(reranker=reranker)
+
+    async def rerank(documents, query):
+        return [documents[1]]
+
+    reranker.rerank = rerank
+    documents = [Document(page_content="low"), Document(page_content="high")]
+
+    assert compressor.compress_documents(documents, "query") == [documents[1]]

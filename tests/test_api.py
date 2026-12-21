@@ -3,34 +3,35 @@ import os
 from langchain_core.messages import AIMessage, ToolMessage
 
 from api.deps import get_agent_invoke
-from api.main import configure_langsmith
+from api.main import configure_langfuse
 from api.routes.chat import extract_citations
 from api.schemas import Citation
 from core.config import Settings
 
 
-def test_configure_langsmith_sets_environment(monkeypatch):
+def test_configure_langfuse_sets_environment(monkeypatch):
     for variable in (
-        "LANGSMITH_TRACING",
-        "LANGSMITH_ENDPOINT",
-        "LANGSMITH_API_KEY",
-        "LANGSMITH_PROJECT",
+        "LANGFUSE_TRACING",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "LANGFUSE_BASE_URL",
+        "OTEL_SERVICE_NAME",
     ):
         monkeypatch.setenv(variable, "original")
 
     settings = Settings(
-        langsmith_tracing=True,
-        langsmith_api_key="test-key",
-        langsmith_endpoint="https://example.test",
-        langsmith_project="test-project",
+        langfuse_tracing=True,
+        langfuse_public_key="public-test",
+        langfuse_secret_key="secret-test",
+        langfuse_base_url="https://example.test",
     )
 
-    configure_langsmith(settings)
+    configure_langfuse(settings)
 
-    assert os.environ["LANGSMITH_TRACING"] == "true"
-    assert os.environ["LANGSMITH_ENDPOINT"] == "https://example.test"
-    assert os.environ["LANGSMITH_API_KEY"] == "test-key"
-    assert os.environ["LANGSMITH_PROJECT"] == "test-project"
+    assert os.environ["LANGFUSE_PUBLIC_KEY"] == "public-test"
+    assert os.environ["LANGFUSE_SECRET_KEY"] == "secret-test"
+    assert os.environ["LANGFUSE_BASE_URL"] == "https://example.test"
+    assert os.environ["OTEL_SERVICE_NAME"] == "lims-agent"
 
 
 def test_chat_completions_smoke(client):

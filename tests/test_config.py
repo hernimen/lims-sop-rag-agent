@@ -1,10 +1,12 @@
 from core.config import Settings
 
 
-def test_settings_does_not_require_langsmith_api_key(monkeypatch):
-    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+def test_settings_does_not_require_langfuse_keys(monkeypatch):
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
     settings = Settings(_env_file=None)
-    assert settings.langsmith_api_key == ""
+    assert settings.langfuse_public_key == ""
+    assert settings.langfuse_secret_key == ""
 
 
 def test_settings_parses_sops_source_dirs_from_environment(monkeypatch):

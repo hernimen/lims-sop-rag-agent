@@ -26,6 +26,7 @@ dependencies = [
     "pypdf",
     "truststore>=0.10.4",
     "httpx>=0.28.1",
+    "langfuse>=5,<6",
 ]
 
 [dependency-groups]

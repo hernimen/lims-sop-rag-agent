@@ -127,6 +127,28 @@ make typecheck
 make benchmark   # runs the real agent end to end
 ```
 
+### Langfuse observability
+
+Set `LANGFUSE_TRACING=true`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and
+`LANGFUSE_BASE_URL` to trace LangChain and LangGraph executions. Tracing is
+disabled unless tracing is enabled and both Langfuse keys are configured.
+
+Each agent invocation receives its own callback handler, and the validation
+result is recorded as the `hallucination_check` score on that trace.
+
+Langfuse SDK v5 creates one named `lims-agent-turn` agent root per chat turn.
+The thread ID becomes the session ID, and provider/model/retrieval metadata is
+attached to the trace. LangChain callbacks capture generations, retrieval,
+tool calls, and nesting automatically.
+
+The OpenTelemetry service name is `lims-agent`. To reduce sensitive-data
+exposure, Langfuse inputs and outputs are redacted by default, including user
+messages, model responses, and retrieved tool content. Trace structure, model
+and token attributes, safe trace metadata, and the validation score remain
+available for debugging. This masking applies to this application's Langfuse
+export; it does not change application responses or data sent to the configured
+LLM provider.
+
 ### Benchmark
 
 `make benchmark` runs the whole pipeline (retrieval, agent, LLM and validator)
