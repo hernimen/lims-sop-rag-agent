@@ -184,65 +184,23 @@ The command fails if accuracy or retrieval hit rate is under 80%, or if any
 unanswerable question gets an answer. With the `eval` dependency group,
 `--ragas` adds Ragas scores for the same runs.
 
-### Results
+### Latest benchmark results
 
-Groq `openai/gpt-oss-120b`, `nomic-embed-text` embeddings.
+Latest recorded run with Groq `openai/gpt-oss-120b` and `nomic-embed-text`:
 
-| Version | Accuracy | Retrieval hit | Fact recall | Correct refusals | Unsupported answers |
-| --- | --- | --- | --- | --- | --- |
-| Baseline* | 47% | 93% | 39% | 100% | 0 |
-| Validator fixes | 59% | 93% | 50% | 100% | 0 |
-| Validator fixes + `RETRIEVER_K=8` | 65% | 100% | 61% | 100% | 0 |
-| + text cleaning, section chunks, no word filter, reranking | 94% | 100% | 96% | 100% | 0 |
-| + prompt: search again before refusing | 94% | 100% | 96% | 100% | 0 |
-| Held-out set (10 questions), final version | 100% | 100% | 100% | 100% | 0 |
+| Set | Questions | Accuracy | Retrieval hit | Fact recall | Correct refusals | Unsupported answers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 17 | 94% | 100% | 96% | 100% | 0 |
+| Holdout | 10 | 100% | 100% | 100% | 100% | 0 |
 
-\*Scored before two fixes to the benchmark's own matching rules, so it is a few
-points low. The `RETRIEVER_K=8` result was the same in two separate runs.
-Answer in context went from 9/14 to 13/14 with the retrieval changes (measured
-without the LLM). The prompt change made no measurable difference on this set;
-it is kept because it only adds a second search before a refusal.
-
-What the first runs showed:
-
-- The validator was rejecting correct answers. It flagged words like "should",
-  "be" and "at" as unsupported, didn't match "switched" with "switch" or "eyes"
-  with "eye", and read list numbers ("1.", "2.") as made-up values. All three are
-  fixed and covered by tests.
-- With 4 chunks per search, the 600-page BMBL manual pushed the shorter SOPs out
-  of the results. With 8, the right document was retrieved for every question.
-
-What the 65% → 94% step fixed:
-
-- The PDF text was broken mid-word and mid-number ("Let t\nhe cells", "5\n-\n10",
-  "24 \nhours"). The loader now rejoins wrapped lines and split ranges, drops
-  running headers, table-of-contents pages and duplicate chunks, and splits on
-  headings into 1,000-character chunks that start with the document and section
-  name. BMBL went from 3,477 to about 2,000 chunks.
-- The SOP tool kept only chunks containing the first word of the query that
-  wasn't a stop word, which was often "long", "much" or "after". It now keeps
-  the retriever's ranking and only filters on an explicit SOP code.
-- Each retriever now fetches 20 candidates and a cross-encoder keeps the best 8.
-- The validator blocked a correct eyewash answer because the question said
-  "flushed" and the SOP says "rinse". It now blocks only when most of the
-  question's terms used in the answer are missing from the evidence; a single
-  paraphrased term is recorded as a warning.
+The development set is gated; the holdout set is for reporting only.
 
 ### Known limitations
 
-- `spill-unknown-material` still misses "Activate the Fire Alarm": that step is in
-  a hazmat chunk that isn't in the top 8 for the agent's query.
-- Latency: on the Groq free tier (8,000 tokens per minute) the larger evidence
-  chunks hit the token limit, so median latency in the benchmark is about 20 s,
-  most of it waiting on rate-limit retries. Retrieval and reranking take about
-  0.2 s.
-- 27 questions in total is still small; one question is about 6 points on the
-  development set.
-- For a large spill of unknown material, the agent says to evacuate but leaves
-  out activating the fire alarm. The validator checks that what is said is
-  supported, not that nothing important is missing.
-- The validator can still be too strict when a word from the question falls just
-  outside the retrieved chunk.
-- 17 questions is a regression check, not a statistically solid benchmark, and
-  results can shift a little between runs because the LLM isn't fully
-  deterministic.
+- The agent can omit "Activate the Fire Alarm" for a large spill of unknown
+  material because the relevant chunk is not retrieved. Grounding checks support,
+  not completeness.
+- The benchmark is small (17 development and 10 holdout questions); results may
+  vary between runs.
+- Median latency was about 20 seconds on Groq's free tier, mostly due to rate
+  limits; retrieval and reranking took about 0.2 seconds.
