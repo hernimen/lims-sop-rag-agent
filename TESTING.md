@@ -30,6 +30,8 @@ LLM_PROVIDER=groq uv run python -m eval.runner --delay 2
 - `--delay` waits between questions so you stay under Groq's rate limits.
 - `--out other.json` writes the report somewhere else (handy for comparing runs).
 - `--ragas` also scores the runs with Ragas (needs the `eval` dependency group).
+- `--set holdout` runs the 10-question held-out set; `--set all` runs both sets.
+  Only the 17-question development set is gated.
 
 To add a case, write the question from a passage you have read in one of the
 PDFs, list the file in `expected_sources` and the facts the answer must contain

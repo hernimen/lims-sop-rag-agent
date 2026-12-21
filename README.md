@@ -55,7 +55,7 @@ flowchart TD
 | `agent/` | LangGraph workflow, prompts and the grounding validator |
 | `rag/` | PDF loading, chunking, query rewriting, retrieval, reranking |
 | `tools/` | SOP evidence and sample-data tools |
-| `middleware/` | Runs the validator on every final answer |
+| `middleware/` | Validates final answers and manages Langfuse tracing |
 | `llm/` | Provider factory for Groq, Ollama or Anthropic |
 | `eval/` | Benchmark cases, scoring and the runner |
 | `data/` | The SOPs and manuals used in the demo |
