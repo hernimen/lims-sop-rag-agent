@@ -1,12 +1,20 @@
+import logging
 import os
+from unittest.mock import MagicMock
 
 from langchain_core.messages import AIMessage, ToolMessage
 
+import api.deps as api_deps
 from api.deps import get_agent_invoke
 from api.main import configure_langfuse
 from api.routes.chat import extract_citations
 from api.schemas import Citation
 from core.config import Settings
+from middleware.tracing import flush_langfuse
+
+
+def test_unused_agent_graph_dependency_is_removed():
+    assert not hasattr(api_deps, "get_agent_graph")
 
 
 def test_configure_langfuse_sets_environment(monkeypatch):
@@ -32,6 +40,18 @@ def test_configure_langfuse_sets_environment(monkeypatch):
     assert os.environ["LANGFUSE_SECRET_KEY"] == "secret-test"
     assert os.environ["LANGFUSE_BASE_URL"] == "https://example.test"
     assert os.environ["OTEL_SERVICE_NAME"] == "lims-agent"
+
+
+def test_flush_langfuse_logs_client_errors(monkeypatch, caplog):
+    client = MagicMock()
+    client.flush.side_effect = RuntimeError("network down")
+    monkeypatch.setattr("middleware.tracing.get_client", lambda: client)
+
+    with caplog.at_level(logging.WARNING, logger="middleware.tracing"):
+        flush_langfuse(Settings(langfuse_tracing=True))
+
+    client.flush.assert_called_once_with()
+    assert "langfuse.flush_failed" in caplog.text
 
 
 def test_chat_completions_smoke(client):

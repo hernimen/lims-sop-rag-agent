@@ -4,6 +4,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.retrievers import BaseRetriever
 from pydantic import Field
 
+import rag.retriever as retriever_module
 from rag.ingest import chunk_batches
 from rag.loader import (
     clean_page_text,
@@ -14,7 +15,6 @@ from rag.loader import (
     split_into_sections,
 )
 from rag.query_rewriter import build_query_retriever
-from rag.retriever import summarize_retrieval_results
 from tools.sops import make_get_sop_rules
 
 
@@ -111,29 +111,8 @@ def test_chunk_batches_limits_embedding_batch_size():
     assert list(chunk_batches(chunks, 3)) == [[0, 1, 2], [3, 4, 5], [6]]
 
 
-def test_summarize_retrieval_results_tracks_source_metadata():
-    docs = [
-        Document(
-            page_content="The pH range is between 6.8 and 7.4.",
-            metadata={
-                "source": "/data/sops/sop_general_lab_2016-01.pdf",
-                "source_name": "sop_general_lab_2016-01.pdf",
-                "document_id": "sop_general_lab_2016-01",
-                "title": "sop general lab 2016 01",
-                "section_title": "pH requirements",
-                "page_start": 14,
-                "page_end": 14,
-            },
-        )
-    ]
-
-    summary = summarize_retrieval_results(docs)
-
-    assert summary["total_docs"] == 1
-    assert summary["documents"][0]["source_name"] == "sop_general_lab_2016-01.pdf"
-    assert summary["documents"][0]["document_id"] == "sop_general_lab_2016-01"
-    assert summary["documents"][0]["section_title"] == "pH requirements"
-    assert summary["documents"][0]["page_start"] == 14
+def test_unused_retrieval_summary_helper_is_removed():
+    assert not hasattr(retriever_module, "summarize_retrieval_results")
 
 
 def test_make_get_sop_rules_includes_explicit_evidence_metadata():

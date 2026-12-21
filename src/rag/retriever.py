@@ -1,11 +1,14 @@
 import logging
+from collections.abc import Iterable
 
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import ContextualCompressionRetriever, EnsembleRetriever
-from langchain_community.retrievers import BM25Retriever
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from langchain_ollama import OllamaEmbeddings
+from pydantic import ConfigDict
+from rank_bm25 import BM25Okapi
 
 from core.config import Settings, get_settings
 from rag.loader import load_and_split_docs
@@ -15,28 +18,25 @@ from rag.reranker import CrossEncoderDocumentCompressor, build_reranker
 logger = logging.getLogger(__name__)
 
 
-def summarize_retrieval_results(docs: list[Document]) -> dict:
-    """Return a compact record of retrieved docs for observability and debugging."""
-    summarized = []
-    for doc in docs:
-        metadata = doc.metadata or {}
-        summarized.append(
-            {
-                "source": metadata.get("source", "unknown"),
-                "source_name": metadata.get("source_name") or metadata.get("source", "unknown"),
-                "document_id": metadata.get("document_id") or "unknown-document",
-                "title": metadata.get("title") or "untitled",
-                "section_title": metadata.get("section_title") or "section",
-                "page_start": metadata.get("page_start"),
-                "page_end": metadata.get("page_end"),
-                "content_preview": doc.page_content[:200],
-            }
-        )
+class BM25Retriever(BaseRetriever):
+    docs: list[Document]
+    vectorizer: BM25Okapi
+    k: int = 4
 
-    return {
-        "total_docs": len(docs),
-        "documents": summarized,
-    }
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    @classmethod
+    def from_documents(
+        cls, documents: Iterable[Document], *, k: int = 4
+    ) -> "BM25Retriever":
+        docs = list(documents)
+        vectorizer = BM25Okapi([doc.page_content.split() for doc in docs])
+        return cls(docs=docs, vectorizer=vectorizer, k=k)
+
+    def _get_relevant_documents(
+        self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+    ) -> list[Document]:
+        return self.vectorizer.get_top_n(query.split(), self.docs, n=self.k)
 
 
 def build_embeddings(settings: Settings | None = None) -> OllamaEmbeddings:

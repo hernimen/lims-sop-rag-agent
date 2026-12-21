@@ -16,10 +16,12 @@ from langgraph.graph import START, MessagesState, StateGraph
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from core.config import Settings
-from middleware.validation import (
-    ValidationMiddleware,
+from middleware.tracing import (
     redact_langfuse_data,
     redact_otel_span_data,
+)
+from middleware.validation import (
+    ValidationMiddleware,
 )
 
 
@@ -32,6 +34,22 @@ def _settings(**overrides) -> Settings:
     )
     defaults.update(overrides)
     return Settings(**defaults)
+
+
+def test_validation_middleware_delegates_tracing_to_adapter(monkeypatch):
+    settings = _settings(langfuse_tracing=True)
+    tracing_adapter = MagicMock()
+    tracing_factory = MagicMock(return_value=tracing_adapter)
+    monkeypatch.setattr(
+        "middleware.validation.LangfuseTracer",
+        tracing_factory,
+        raising=False,
+    )
+
+    middleware = ValidationMiddleware(settings)
+
+    tracing_factory.assert_called_once_with(settings)
+    assert middleware.tracing is tracing_adapter
 
 
 class _StubGraph:
@@ -92,13 +110,13 @@ async def test_langfuse_trace_uses_agent_root_and_redacts_content(monkeypatch):
         yield
 
     monkeypatch.setattr(
-        "middleware.validation.Langfuse",
+        "middleware.tracing.Langfuse",
         lambda **kw: client_options.update(kw) or fake_client,
     )
-    monkeypatch.setattr("middleware.validation.get_client", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.CallbackHandler", lambda **kw: fake_handler)
+    monkeypatch.setattr("middleware.tracing.get_client", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.CallbackHandler", lambda **kw: fake_handler)
     fake_client.start_as_current_observation = fake_observation
-    monkeypatch.setattr("middleware.validation.propagate_attributes", fake_propagate)
+    monkeypatch.setattr("middleware.tracing.propagate_attributes", fake_propagate)
 
     middleware = ValidationMiddleware(_settings(langfuse_tracing=True))
     graph = _StubGraph("The pH range is 7.0-7.4")
@@ -196,7 +214,7 @@ def test_no_langfuse_handler_when_tracing_enabled_but_keys_blank():
     middleware = ValidationMiddleware(
         _settings(langfuse_tracing=True, langfuse_public_key="", langfuse_secret_key="")
     )
-    assert middleware._langfuse_client is None
+    assert middleware.tracing.client is None
 
 
 @pytest.mark.asyncio
@@ -250,11 +268,11 @@ async def test_validated_invoke_records_langfuse_score_when_tracing_enabled(monk
         fake_handlers.append(handler)
         return handler
 
-    monkeypatch.setattr("middleware.validation.get_client", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.Langfuse", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.CallbackHandler", make_handler)
+    monkeypatch.setattr("middleware.tracing.get_client", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.Langfuse", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.CallbackHandler", make_handler)
     fake_client.start_as_current_observation = fake_observation
-    monkeypatch.setattr("middleware.validation.propagate_attributes", fake_propagate)
+    monkeypatch.setattr("middleware.tracing.propagate_attributes", fake_propagate)
 
     middleware = ValidationMiddleware(_settings(langfuse_tracing=True))
     graph = _StubGraph("The pH range is 7.0-7.4")
@@ -282,9 +300,9 @@ async def test_validated_invoke_creates_one_langfuse_handler_per_request(monkeyp
         handlers.append(handler)
         return handler
 
-    monkeypatch.setattr("middleware.validation.get_client", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.Langfuse", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.CallbackHandler", make_handler)
+    monkeypatch.setattr("middleware.tracing.get_client", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.Langfuse", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.CallbackHandler", make_handler)
 
     middleware = ValidationMiddleware(_settings(langfuse_tracing=True))
     invoke = middleware.wrap_agent(_StubGraph("The pH range is 7.0-7.4"))
@@ -301,9 +319,9 @@ async def test_validated_invoke_survives_langfuse_score_failure(monkeypatch):
     fake_client.create_score.side_effect = RuntimeError("network down")
     fake_handler = MagicMock()
     fake_handler.last_trace_id = "trace-123"
-    monkeypatch.setattr("middleware.validation.get_client", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.Langfuse", lambda **kw: fake_client)
-    monkeypatch.setattr("middleware.validation.CallbackHandler", lambda **kw: fake_handler)
+    monkeypatch.setattr("middleware.tracing.get_client", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.Langfuse", lambda **kw: fake_client)
+    monkeypatch.setattr("middleware.tracing.CallbackHandler", lambda **kw: fake_handler)
 
     middleware = ValidationMiddleware(_settings(langfuse_tracing=True))
     invoke = middleware.wrap_agent(_StubGraph("The pH range is 7.0-7.4"))

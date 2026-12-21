@@ -4,7 +4,7 @@ from agent.runtime import build_lims_runtime
 from core.config import Settings
 
 
-def test_build_lims_runtime_returns_graph_and_validated_invoke(monkeypatch):
+def test_build_lims_runtime_returns_validated_invoke(monkeypatch):
     settings = Settings(
         langfuse_tracing=False,
         block_uncertain_responses=True,
@@ -53,7 +53,7 @@ def test_build_lims_runtime_returns_graph_and_validated_invoke(monkeypatch):
 
     runtime = build_lims_runtime(settings, checkpointer)
 
-    assert runtime.graph is stub_graph
+    assert not hasattr(runtime, "graph")
     assert callable(runtime.invoke)
     assert observed["retriever_settings"] is settings
     assert observed["checkpointer"] is checkpointer

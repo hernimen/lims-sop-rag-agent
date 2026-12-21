@@ -16,7 +16,6 @@ dependencies = [
     "langchain==1.4.0",
     "langchain-ollama==1.1.0",
     "langchain-chroma==1.1.0",
-    "langchain-community==0.4.2",
     "langchain-text-splitters==1.1.2",
     "langchain-classic==1.0.8",
     "pydantic==2.13.5",
@@ -76,7 +75,7 @@ disallow_untyped_defs = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["langchain.*", "langchain_community.*", "langchain_chroma.*", "langchain_ollama.*", "langgraph.*", "rank_bm25.*", "sentence_transformers.*"]
+module = ["langchain.*", "langchain_chroma.*", "langchain_ollama.*", "langgraph.*", "rank_bm25.*", "sentence_transformers.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

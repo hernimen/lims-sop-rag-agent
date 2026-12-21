@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph.state import CompiledStateGraph
 
 from agent.graph import build_agent_graph
 from core.config import Settings
@@ -17,7 +16,6 @@ AgentInvoke = Callable[[dict[str, Any], dict[str, Any] | None], Awaitable[dict[s
 
 @dataclass(frozen=True)
 class LimsRuntime:
-    graph: CompiledStateGraph
     invoke: AgentInvoke
 
 
@@ -29,4 +27,4 @@ def build_lims_runtime(
     tools = [get_sample_data, make_get_sop_rules(retriever)]
     graph = build_agent_graph(tools, checkpointer, settings)
     invoke = ValidationMiddleware(settings).wrap_agent(graph)
-    return LimsRuntime(graph=graph, invoke=invoke)
+    return LimsRuntime(invoke=invoke)

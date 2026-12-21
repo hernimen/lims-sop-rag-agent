@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 
-from api.deps import get_agent_graph, get_agent_invoke
+from api.deps import get_agent_invoke
 from api.main import create_app
 
 
@@ -24,14 +24,6 @@ def stub_retriever() -> BaseRetriever:
     )
 
 
-class _StubGraph:
-    async def ainvoke(self, inputs: dict, config: dict) -> dict:
-        class _M:
-            content = "stub response"
-
-        return {"messages": [_M()]}
-
-
 async def _stub_invoke(inputs: dict, config: dict | None = None) -> dict:
     class _M:
         content = "stub response"
@@ -43,7 +35,6 @@ async def _stub_invoke(inputs: dict, config: dict | None = None) -> dict:
 def client() -> Iterator[TestClient]:
     app = create_app()
     app.router.lifespan_context = None  # skip real startup (no Ollama, no Chroma) in tests
-    app.dependency_overrides[get_agent_graph] = lambda: _StubGraph()
     app.dependency_overrides[get_agent_invoke] = lambda: _stub_invoke
     yield TestClient(app)
     app.dependency_overrides.clear()
